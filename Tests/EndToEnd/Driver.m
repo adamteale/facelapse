@@ -10,6 +10,8 @@
 
 static NSString *photosFolder;
 static NSMutableArray<NSString *> *revealed;
+/// "allowed", "refused", or "empty": allowed, but Photos finds nothing.
+static NSString *photosAccess = @"allowed";
 
 static void replace(Class cls, SEL selector, id block) {
     Method method = class_getInstanceMethod(cls, selector);
@@ -32,11 +34,14 @@ static NSString *photoPath(NSString *identifier) {
 
 static void standInForPhotos(void) {
     replace(object_getClass(PHPhotoLibrary.class), @selector(authorizationStatusForAccessLevel:),
-            ^(id self, PHAccessLevel level) { return PHAuthorizationStatusAuthorized; });
+            ^(id self, PHAccessLevel level) {
+        return [photosAccess isEqual:@"refused"] ? PHAuthorizationStatusDenied : PHAuthorizationStatusAuthorized;
+    });
     replace(object_getClass(PHAsset.class), @selector(fetchAssetsWithLocalIdentifiers:options:),
             ^id(id self, NSArray<NSString *> *identifiers, id options) {
         NSMutableArray *found = [NSMutableArray array];
         for (NSString *identifier in identifiers) {
+            if (![photosAccess isEqual:@"allowed"]) break;
             if (![NSFileManager.defaultManager fileExistsAtPath:photoPath(identifier)]) continue;
             DriverAsset *asset = [DriverAsset new];
             asset.localIdentifier = identifier;
@@ -213,6 +218,8 @@ static NSDictionary *answer(NSDictionary *request) {
         else if (![element accessibilityPerformPress]) problem = [@"can't be pressed: " stringByAppendingString:wanted];
     } else if ([action isEqual:@"menu"]) {
         problem = choose(request[@"item"], wanted);
+    } else if ([action isEqual:@"access"]) {
+        photosAccess = wanted;
     } else if ([action isEqual:@"picture"]) {
         problem = savePlayerPicture(request[@"path"]);
     } else if ([action isEqual:@"quit"]) {

@@ -54,8 +54,8 @@ can check. Before a release, on the downloaded app:
 
 - [ ] Open it on a Mac that hasn't had it before. macOS asks for Photos access,
       and people appear after you allow it.
-- [ ] Refuse Photos access. The app doesn't crash, and allowing it later in
-      System Settings and reopening the app works.
+- [ ] Refuse Photos access and pick someone. The app says what to turn on, and
+      the photos come once you have.
 - [ ] Pick someone whose originals are partly in iCloud. They download.
 - [ ] Watch a timeline of 50 photos or more. Faces stay in place and it's smooth.
 - [ ] Export square, portrait and story, and play them in QuickTime and on a phone.

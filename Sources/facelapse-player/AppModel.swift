@@ -1081,6 +1081,8 @@ final class AppModel: ObservableObject {
     private(set) var currentPerson: Person?
     /// The current person's materialize job (drives the Materializing table).
     @Published private(set) var currentJob: BatchJob?
+    /// Why the current person's photos can't be loaded, if they can't.
+    @Published private(set) var photosAccess = PhotosAccess.working
     /// Throttle for live playlist refreshes while materialization lands
     /// frames (curate+DP is a few ms; don't do it per completed frame).
     private var lastLivePlaylistRefresh: Double = 0
@@ -1102,20 +1104,10 @@ final class AppModel: ObservableObject {
 
     var currentPersonPK: Int64 { lastPersonPK }
 
-    /// The photos themselves come through PhotoKit, which macOS guards
-    /// apart from the library's files. Only the packaged app may ask: a bare
-    /// executable has no explanation to show, and macOS would end it.
-    private static func askForPhotos() async {
-        guard Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription") != nil,
-              PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined
-        else { return }
-        _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-    }
-
     func bootstrap() {
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
-            await Self.askForPhotos()
+            await PhotosAccess.askIfNeeded()
             do {
                 let copied = try PhotoLibraryDB.prepareIndexCopy()
                 let db = try PhotoLibraryDB(copyAt: copied)
@@ -1177,6 +1169,20 @@ final class AppModel: ObservableObject {
         refreshPlaylistFromCache()
     }
 
+    /// Starts over with the open person once their photos can be loaded.
+    func retryPhotos() {
+        guard let person = currentPerson, let job = currentJob, !job.isActive else { return }
+        let assets = job.frames.map(\.assetUUID), check = batches.checkPhotos
+        Task { [weak self] in
+            await PhotosAccess.askIfNeeded()
+            let access = await Task.detached { check(assets) }.value
+            guard let self, self.currentPerson?.id == person.id else { return }
+            job.photosAccess = access
+            self.photosAccess = access
+            if access == .working { self.select(person: person) }
+        }
+    }
+
     // MARK: - Current-person rebinding (job → playlist machinery)
 
     /// Copy the job's frame list/colors into the playlist inputs. The
@@ -1185,6 +1191,7 @@ final class AppModel: ObservableObject {
     private func rebindFromJob(_ job: BatchJob) {
         rawFrames = job.frames
         looks = job.looks
+        if photosAccess != job.photosAccess { photosAccess = job.photosAccess }
     }
 
     /// Raw-tier pin while the current person's materialize batch is active
@@ -1334,6 +1341,7 @@ final class AppModel: ObservableObject {
         switch job.kind {
         case .materialize:
             syncTierPin()
+            photosAccess = job.photosAccess
             switch job.phase {
             case .done:
                 looks = job.looks
@@ -1342,7 +1350,7 @@ final class AppModel: ObservableObject {
                 pumpAutoChain()
             case .failed:
                 status = job.progressText
-                if job.emptyResult {
+                if job.emptyResult, job.photosAccess == .working {
                     // Old flow: unsourceable person returns to the picker.
                     phase = .pickPerson
                 }

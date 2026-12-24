@@ -63,26 +63,15 @@ struct NoAccessView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "lock.rectangle.on.rectangle")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("Facelapse can't read your Photos library")
-                .font(.title2.weight(.semibold))
-            Text("""
-                It finds people through the index Photos keeps on this Mac, and macOS only \
-                lets apps with Full Disk Access read that. Turn on Facelapse there, then \
-                reopen the app. Your photos stay on this Mac, and Facelapse never changes \
-                your library.
-                """)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 460)
-            HStack {
-                Button("Open Full Disk Access…") {
-                    NSWorkspace.shared.open(Self.settings)
-                }
-                .keyboardShortcut(.defaultAction)
-                Button("Try again", action: retry)
-            }
+            AccessMessage(
+                title: "Facelapse can't read your Photos library",
+                advice: """
+                    It finds people through the index Photos keeps on this Mac, and macOS only \
+                    lets apps with Full Disk Access read that. Turn on Facelapse there, then \
+                    reopen the app. Your photos stay on this Mac, and Facelapse never changes \
+                    your library.
+                    """,
+                button: "Open Full Disk Access…", settings: Self.settings, retry: retry)
             Text(reason)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -141,7 +130,16 @@ struct WorkspaceView: View {
                 everAutoSwitched = false
             }
 
-            if tab == 0 {
+            if tab != 2, model.photosAccess != .working, model.materializedCount >= 2 {
+                PhotosAccessBanner(access: model.photosAccess, retry: model.retryPhotos)
+            }
+            if tab != 2, model.photosAccess != .working, model.materializedCount < 2 {
+                AccessMessage(
+                    title: model.photosAccess.title, advice: model.photosAccess.advice,
+                    button: "Open Photos access…", settings: PhotosAccess.settings,
+                    retry: model.retryPhotos)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if tab == 0 {
                 if let renderer {
                     PlayerScreen(renderer: renderer, model: model, showSidebar: showSidebar)
                 } else {
@@ -182,6 +180,11 @@ struct WorkspaceView: View {
         .onDisappear {
             renderer?.pause()
             renderer = nil
+        }
+        // Back from System Settings, most likely.
+        .onReceive(NotificationCenter.default.publisher(
+            for: NSApplication.didBecomeActiveNotification)) { _ in
+            if model.photosAccess != .working { model.retryPhotos() }
         }
         .task {
             // Relit-bake progress poll on the workspace container: runs on

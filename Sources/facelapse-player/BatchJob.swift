@@ -136,6 +136,8 @@ final class BatchJob: ObservableObject, Identifiable {
     /// Set when a materialize run completes with zero sourceable frames —
     /// the app then behaves like the old flow (message + back to picker).
     private(set) var emptyResult = false
+    /// Whether macOS let the last run load photos.
+    var photosAccess = PhotosAccess.working
 
     var personPK: Int64 { person.id }
     var isActive: Bool { phase == .waiting || phase == .running }
@@ -296,6 +298,7 @@ final class BatchJob: ObservableObject, Identifiable {
         let personID = person.id
         let cache = center.cache
         let colorSettings = center.colorSettings
+        let checkPhotos = center.checkPhotos
         materializing = true
         runStart = Date().timeIntervalSince1970
         Task.detached(priority: .userInitiated) { [weak self, weak center] in
@@ -306,8 +309,12 @@ final class BatchJob: ObservableObject, Identifiable {
                     frames, config: FilterSettings.acquisitionConfig)
                 // What the photo picker matches on, for crops already here.
                 let initialLooks = cache.looks(for: hardFiltered)
+                // Said right away, not after every photo has failed.
+                let access = hardFiltered.allSatisfy(cache.has)
+                    ? .working : checkPhotos(hardFiltered.map(\.assetUUID))
                 // Publish the full frame list as the initial "queued" table.
                 await MainActor.run {
+                    self.photosAccess = access
                     self.frames = hardFiltered
                     self.looks = initialLooks
                     self.rows = hardFiltered.map {
@@ -450,14 +457,20 @@ final class BatchJob: ObservableObject, Identifiable {
                 let newLooks = cache.looks(
                     for: cachedFrames.filter { initialLooks[$0.faceUUID] == nil })
                 let materializeSeconds = Int(Date().timeIntervalSince(start))
+                // Access can also be lost, or given, along the way.
+                let accessAfter = result.failed == 0
+                    ? .working : checkPhotos(hardFiltered.map(\.assetUUID))
 
                 await MainActor.run {
+                    self.photosAccess = accessAfter
                     // Color tier now consistent: publish the looks of the crops
                     // this run added, for the playlist rebuild.
                     self.looks.merge(newLooks) { _, new in new }
                     if cachedFrames.isEmpty {
                         self.emptyResult = true
-                        self.finish(.failed, "No frames could be sourced (originals unavailable)")
+                        self.finish(.failed, accessAfter == .working
+                            ? "None of \(self.person.displayName)'s photos could be loaded"
+                            : "No access to Photos")
                     } else {
                         self.finish(
                             .done,
@@ -878,6 +891,8 @@ final class BatchCenter: ObservableObject {
     let cache: CropCache
     /// LivePortrait checkout (with its .venv) the pose workers run from.
     var livePortraitRepo = ToolPaths.livePortrait
+    /// Tests have no Photos library to ask.
+    var checkPhotos: @Sendable ([String]) -> PhotosAccess = { PhotosAccess.check($0) }
     /// Recolor settings read by materialize jobs at start.
     var colorSettings: (flow: Bool, anchorEvery: Int, strength: Double) = (true, 25, 0.6)
 

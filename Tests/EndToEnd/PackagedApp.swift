@@ -84,6 +84,10 @@ final class PackagedApp {
         try ask(["do": "menu", "name": menu, "item": item])
     }
 
+    /// What macOS lets the app see: "allowed", "refused", or "empty" when
+    /// it's allowed but Photos finds nothing.
+    func setPhotosAccess(_ access: String) throws { try ask(["do": "access", "name": access]) }
+
     func playerPicture(to url: URL) throws { try ask(["do": "picture", "path": url.path]) }
 
     /// Waits for a control that `matches`, or fails saying what was on screen.

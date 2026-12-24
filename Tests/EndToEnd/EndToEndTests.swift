@@ -121,6 +121,41 @@ final class EndToEndTests: XCTestCase {
         XCTAssertEqual(try value(of: "Even spacing"), "0")
     }
 
+    /// Someone who hasn't allowed Photos is told so, and what to do.
+    func testMissingPhotosAccessIsExplained() throws {
+        try app.setPhotosAccess("empty")
+        try app.press(try app.wait(for: "Maya") { $0.name.contains("Maya, 24 faces") }.name)
+        try app.wait(for: "nothing found") { $0.name == "Photos isn't showing Facelapse any photos" }
+        try app.setPhotosAccess("refused")
+        try app.press("Try again")
+        try app.wait(for: "refusal") { $0.name == "Facelapse isn't allowed to see your photos" }
+        XCTAssertTrue(try app.controls().contains { $0.name == "Open Photos access…" })
+
+        try app.setPhotosAccess("allowed")
+        try app.press("Try again")
+        try app.wait(for: "24 photos ready") { $0.name == "24 photos ready" }
+        try app.wait(for: "player") { $0.name == "Position" }
+        XCTAssertFalse(try app.controls().contains { $0.name == "Try again" })
+
+        // With every photo prepared, access isn't needed.
+        try app.setPhotosAccess("refused")
+        try app.press("People")
+        try open("Maya", photos: 24)
+        XCTAssertFalse(try app.controls().contains { $0.name == "Try again" })
+
+        // With some missing, the rest still play, under a warning.
+        try app.press("People")
+        let crops = home.appendingPathComponent("Library/Application Support/Facelapse/cache/raw")
+        for photo in maya.prefix(3) {
+            try FileManager.default.removeItem(at: crops.appendingPathComponent(
+                "\(photo.uuid.prefix(1))/\(photo.uuid).jpg"))
+        }
+        try open("Maya", of: 24, photos: 21)
+        try app.wait(for: "warning") {
+            $0.name == "Facelapse isn't allowed to see your photos, so the rest can't be added."
+        }
+    }
+
     // MARK: - Steps
 
     private func launch() throws {
@@ -148,9 +183,9 @@ final class EndToEndTests: XCTestCase {
         }
     }
 
-    private func open(_ person: String, photos: Int) throws {
+    private func open(_ person: String, of faces: Int? = nil, photos: Int) throws {
         let button = try app.wait(for: person) {
-            $0.role == "AXButton" && $0.name.contains("\(person), \(photos) faces")
+            $0.role == "AXButton" && $0.name.contains("\(person), \(faces ?? photos) faces")
         }
         try app.press(button.name)
         try app.wait(for: "\(photos) photos ready") { $0.name == "\(photos) photos ready" }
