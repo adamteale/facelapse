@@ -7,6 +7,8 @@ the years, and morphs from one to the next.
 
 **[Download Facelapse for Mac](https://github.com/adamteale/facelapse/releases/latest)** · Free and open source · Apple silicon · macOS 14+
 
+> **Security note:** The current release is not notarized by Apple, so macOS may warn before opening it. Only proceed if you trust the source and have checked the download against the release's `SHA256SUMS.txt`. See [installation steps](#install) below.
+
 <p align="center"><img src="images/timelapse.gif" width="400" alt="A timelapse of a drawn character morphing from a baby to an old woman, with the date and age in the corner"></p>
 
 Everything happens on your Mac. No account, no uploads, no tracking.
@@ -29,9 +31,13 @@ You need macOS 14 or later and a Mac with Apple silicon.
 
 1. Download `Facelapse-<version>.zip` from the [latest release](https://github.com/adamteale/facelapse/releases/latest),
    unzip it and move Facelapse to Applications.
-2. Open it. If macOS says it can't check the app, go to **System Settings →
-   Privacy & Security**, scroll down and click **Open Anyway**. This happens with
-   versions that aren't notarized by Apple.
+2. Try opening Facelapse. If macOS cannot verify the developer or says it cannot check
+   the app for malware, and you're confident the download is genuine, go to
+   **System Settings → Privacy & Security**, scroll to Security, then choose
+   **Open Anyway**. Authenticate if prompted and confirm **Open**. This creates an
+   exception for Facelapse only; leave Gatekeeper enabled. If macOS says the app
+   is damaged or contains malware, don't override the warning. See Apple's
+   [official guidance](https://support.apple.com/en-us/102445).
 3. Allow access to Photos when asked.
 4. If Facelapse says it can't read your library, turn it on in **System Settings →
    Privacy & Security → Full Disk Access** and reopen it. It finds people through
