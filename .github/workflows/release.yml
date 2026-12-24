@@ -1,0 +1,52 @@
+# Pushing a tag like v0.1.0 tests, builds and publishes a release with the
+# app attached. With the signing secrets set (see CONTRIBUTING.md) the app is
+# signed and notarized; without them macOS warns people on first open.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      CERTIFICATE: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+      CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: swift test
+      - name: Set up signing
+        if: env.CERTIFICATE != ''
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign -k "$keychain"
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          echo "SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
+          if [ -n "$APPLE_APP_PASSWORD" ]; then
+            xcrun notarytool store-credentials facelapse --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+            echo "NOTARY_PROFILE=facelapse" >> "$GITHUB_ENV"
+          fi
+      - run: scripts/build_app.sh "$GITHUB_REF_NAME"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && shasum -a 256 Facelapse-*.zip > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" dist/Facelapse-*.zip dist/SHA256SUMS.txt \
+            --title "Facelapse ${GITHUB_REF_NAME#v}" --generate-notes

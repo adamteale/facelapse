@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+.worktrees/
+*.log
+.DS_Store
+.worktrees/
+__pycache__/
+dist/

@@ -1,0 +1,38 @@
+# Every push and pull request: run the tests and build the app. The app is
+# kept as a download on the run's page for two weeks.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build --build-tests
+      - run: swift test --skip-build
+      - name: Python tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet numpy opencv-python-headless
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tools
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: scripts/build_app.sh "0.0.${{ github.run_number }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Facelapse
+          path: dist/Facelapse-*.zip
+          retention-days: 14

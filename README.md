@@ -1,0 +1,106 @@
+# Facelapse
+
+Facelapse turns the photos you already have of someone into a timelapse of them
+growing up. It's a Mac app: pick a person from your Photos library and it finds
+their face in every photo, lines the faces up, chooses photos spread evenly over
+the years, and morphs from one to the next.
+
+Everything happens on your Mac. No account, no uploads, no tracking.
+
+- **Picks the photos for you.** Even spacing through time, faces towards the
+  camera, eyes open, neighbours that look alike. Swap or leave out any photo.
+- **Morphs, not just fades.** Eyes, nose, mouth and jaw move from one photo to the next.
+- **Exports ready to share.** Square, Instagram portrait (4:5) and story or reel
+  (9:16), with the date and age if you like.
+- **Optional extras.** Straighten turned faces, and put every photo in the same light.
+
+## Install
+
+You need macOS 14 or later and a Mac with Apple silicon.
+
+1. Download `Facelapse-<version>.zip` from the [latest release](https://github.com/adamteale/facelapse/releases/latest),
+   unzip it and move Facelapse to Applications.
+2. Open it. If macOS says it can't check the app, go to **System Settings →
+   Privacy & Security**, scroll down and click **Open Anyway**. This happens with
+   versions that aren't notarized by Apple.
+3. Allow access to Photos when asked.
+4. If Facelapse says it can't read your library, turn it on in **System Settings →
+   Privacy & Security → Full Disk Access** and reopen it. It finds people through
+   the index Photos keeps on disk, which macOS protects separately.
+
+The people you see are the ones you have named in Photos under **People & Pets**.
+If nobody is there, name someone first.
+
+## Use
+
+Pick a person. Facelapse prepares their photos in the background, and you can
+start watching before it finishes. If your originals are in iCloud, the first run
+downloads what it needs and can take a while. The sidebar sets the pace, which
+photos are used and how they look. **Export** saves the video to your Movies folder.
+
+## Optional extras
+
+Two features use open research models that are too big, or licensed too
+differently, to ship with the app. Install
+[uv](https://docs.astral.sh/uv/getting-started/installation/), then run one of these in Terminal:
+
+```bash
+/Applications/Facelapse.app/Contents/Resources/tools/setup.sh straighten
+```
+
+```bash
+/Applications/Facelapse.app/Contents/Resources/tools/setup.sh relight
+```
+
+| Extra | What it does | Needs |
+| --- | --- | --- |
+| `straighten` | Turns faces that look away towards the camera | about 2.5 GB |
+| `relight` | Gives every face the same light, to hide jumps between photos | about 6.5 GB, 16 GB of memory or more recommended, several seconds a photo |
+
+**The relighting model is for non-commercial use only.** See [Licence](#licence).
+
+They redraw faces with AI, so the result is an interpretation, not a record. Both can be switched off in the sidebar.
+
+## Privacy
+
+- Facelapse only reads your Photos library. It never changes it.
+- It works on a copy of the Photos index and keeps the face crops it makes in
+  `~/Library/Application Support/Facelapse`. A big library makes a big copy,
+  up to several GB.
+- The app talks to Apple only to download your own originals from iCloud. The
+  extras' setup script downloads models from GitHub, Google, PyPI and Hugging Face.
+- To remove everything, delete the app and that folder.
+
+## Limits
+
+- It reads the Photos app's private database, which Apple can change in any
+  macOS update. If a new macOS breaks it, please open an issue.
+- It uses the library in `~/Pictures/Photos Library.photoslibrary`. Libraries
+  kept elsewhere aren't supported yet.
+- Black and white photos aren't relit.
+
+## Build it yourself
+
+With Xcode 27 or a matching Swift toolchain:
+
+```bash
+swift run facelapse-player
+```
+
+`scripts/build_app.sh` makes the app itself. [CONTRIBUTING.md](CONTRIBUTING.md)
+covers tests, how the code is laid out and how releases are made.
+
+## Licence
+
+Facelapse is under the [MIT License](LICENSE). The extras are separate projects
+with their own terms, and none of them is included here:
+
+| Project | Used for | Licence |
+| --- | --- | --- |
+| [LivePortrait](https://github.com/KwaiVGI/LivePortrait) | Straightening | MIT |
+| [InsightFace](https://github.com/deepinsight/insightface) models, used by LivePortrait | Finding faces | Non-commercial research use |
+| [LBM relighting](https://github.com/gojasper/LBM) | Relighting | CC BY-NC 4.0, non-commercial |
+| [Stable Diffusion XL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) image encoder, used by LBM | Relighting | CreativeML Open RAIL++-M |
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) | Face landmarks | Apache 2.0 |
+
+Please only make videos of people who would be happy with it.
