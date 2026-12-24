@@ -5,6 +5,8 @@ growing up. It's a Mac app: pick a person from your Photos library and it finds
 their face in every photo, lines the faces up, chooses photos spread evenly over
 the years, and morphs from one to the next.
 
+**[Download Facelapse for Mac](https://github.com/adamteale/facelapse/releases/latest)** · Free and open source · Apple silicon · macOS 14+
+
 <p align="center"><img src="images/timelapse.gif" width="400" alt="A timelapse of a drawn character morphing from a baby to an old woman, with the date and age in the corner"></p>
 
 Everything happens on your Mac. No account, no uploads, no tracking.
