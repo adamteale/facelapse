@@ -29,13 +29,40 @@ Tests make their own small Photos database and never open yours. A few read
 existing crops when there are any and are skipped otherwise. The Python tests
 that need OpenCV are skipped without it.
 
+### The whole app
+
+```bash
+scripts/build_app.sh
+FACELAPSE_APP=dist/Facelapse.app swift test --filter FacelapseEndToEndTests
+```
+
+This opens the packaged app on a pretend library of drawn people, picks one,
+plays, jumps around and exports, and checks that the right photos come out in
+the right colours. It takes about a minute, its window stays invisible, and your
+library and settings aren't touched.
+
 `FACELAPSE_DEBUG=1` logs what the app decides to `/tmp/facelapse-select-debug.log`.
 The log has people's names in it, so check it before sharing.
 
 ## Releases
 
 Every push to `main` and every pull request runs the tests and builds the app,
-which can be downloaded from the run's page. To publish a release, push a tag:
+which can be downloaded from the run's page.
+
+Release a commit whose run passed. Some things only a person with a real library
+can check. Before a release, on the downloaded app:
+
+- [ ] Open it on a Mac that hasn't had it before. macOS asks for Photos access,
+      and people appear after you allow it.
+- [ ] Refuse Photos access. The app doesn't crash, and allowing it later in
+      System Settings and reopening the app works.
+- [ ] Pick someone whose originals are partly in iCloud. They download.
+- [ ] Watch a timeline of 50 photos or more. Faces stay in place and it's smooth.
+- [ ] Export square, portrait and story, and play them in QuickTime and on a phone.
+- [ ] If you changed the extras: install them with `setup.sh`, then straighten and
+      relight one person.
+
+To publish a release, push a tag:
 
 ```bash
 git tag v0.1.0 && git push origin v0.1.0

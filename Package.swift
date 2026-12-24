@@ -32,5 +32,12 @@ let package = Package(
             name: "FacelapsePlayerTests",
             dependencies: ["FacelapseCore", "FacelapseTestSupport", "facelapse-player"]
         ),
+        // Runs the packaged app itself: see EndToEndTests.swift.
+        .testTarget(
+            name: "FacelapseEndToEndTests",
+            dependencies: ["FacelapseTestSupport"],
+            path: "Tests/EndToEnd",
+            exclude: ["Driver.m", "Photos"]
+        ),
     ]
 )

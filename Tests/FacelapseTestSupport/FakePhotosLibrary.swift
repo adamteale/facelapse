@@ -8,9 +8,12 @@ public final class FakePhotosLibrary {
 
     public struct Face {
         public var uuid: String
+        public var assetUUID: String
         public var personPK: Int64
         /// Capture date, unix seconds.
         public var date: Double
+        /// Where the face is, as fractions of the photo, y up.
+        public var centerX = 0.25, centerY = 0.75, size = 0.3
         public var yaw = 0.0
         public var quality = 0.9
         public var isHidden = false
@@ -20,6 +23,7 @@ public final class FakePhotosLibrary {
 
         public init(_ uuid: String, person: Int64, date: Double) {
             self.uuid = uuid
+            assetUUID = "asset-\(uuid)"
             self.personPK = person
             self.date = date
         }
@@ -76,8 +80,7 @@ public final class FakePhotosLibrary {
             """)
     }
 
-    /// Adds the face and its asset (uuid "asset-<face uuid>"); returns the
-    /// face's primary key.
+    /// Adds the face and its asset; returns the face's primary key.
     @discardableResult
     public func add(_ face: Face) throws -> Int64 {
         let pk = nextPK
@@ -85,11 +88,11 @@ public final class FakePhotosLibrary {
         let hex = face.cropJPEG.map { $0.map { String(format: "%02x", $0) }.joined() }
         if let hex { try exec("INSERT INTO ZFACECROP VALUES (\(pk), x'\(hex)')") }
         try exec("""
-            INSERT INTO ZASSET VALUES (\(pk), 'asset-\(face.uuid)',
+            INSERT INTO ZASSET VALUES (\(pk), '\(face.assetUUID)',
                 \(face.date - 978_307_200), 1, 4000, 3000, \(face.isHidden ? 1 : 0));
             INSERT INTO ZDETECTEDFACE VALUES (\(pk), '\(face.uuid)',
                 \(face.personPK), \(pk), \(hex == nil ? "NULL" : "\(pk)"),
-                0.25, 0.75, 0.3, 0.01, \(face.yaw), \(face.quality), 1, 2, 3, 4,
+                \(face.centerX), \(face.centerY), \(face.size), 0.01, \(face.yaw), \(face.quality), 1, 2, 3, 4,
                 \(face.gazeAngle.map { "\($0)" } ?? "NULL"),
                 \(face.isTrashed ? 1 : 0));
             """)

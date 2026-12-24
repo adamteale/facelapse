@@ -1,5 +1,5 @@
-# Every push and pull request: run the tests and build the app. The app is
-# kept as a download on the run's page for two weeks.
+# Every push and pull request: run the tests, build the app and try it on a
+# pretend library. The app is kept as a download on the run's page for two weeks.
 name: CI
 on:
   push:
@@ -31,6 +31,10 @@ jobs:
         with:
           fetch-depth: 0
       - run: scripts/build_app.sh "0.0.${{ github.run_number }}"
+      - name: Use the app from end to end
+        run: swift test --filter FacelapseEndToEndTests
+        env:
+          FACELAPSE_APP: dist/Facelapse.app
       - uses: actions/upload-artifact@v4
         with:
           name: Facelapse
