@@ -354,11 +354,17 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
         return (data, image)
     }
 
+    /// Pixel values as stored. Left to itself the loader has Metal turn them
+    /// into linear light, which nothing turns back: the player then showed
+    /// every photo darker and harsher than it is.
+    private static let textureOptions: [MTKTextureLoader.Option: Any] = [
+        .textureUsage: Int(MTLTextureUsage.shaderRead.rawValue), .SRGB: false]
+
     private func syncTexture(for frame: Frame) -> MTLTexture? {
         guard let loaded = loadTexture(for: frame) else { return nil }
         guard let tex = try? textureLoader.newTexture(
             cgImage: loaded.image,
-            options: [.textureUsage: Int(MTLTextureUsage.shaderRead.rawValue)])
+            options: Self.textureOptions)
         else { return nil }
         textureLock.lock()
         textures[frame.faceUUID] = tex
@@ -392,7 +398,7 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
             if let image = loaded.image {
                 newTexture = try? loader.newTexture(
                     cgImage: image,
-                    options: [.textureUsage: Int(MTLTextureUsage.shaderRead.rawValue)])
+                    options: Self.textureOptions)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -465,6 +471,11 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
         let blend = w1 / max(w0 + w1, 1e-6)   // dominant-pair progress (morph t)
         let nextIndex = secondIndex
 
+        // The photos on show first: after a jump while paused, nothing else
+        // would load them and an old photo would stay up under the new date.
+        for shown in ws where shown.index < count {
+            requestTextureAsync(for: playlist[shown.index])
+        }
         // Prefetch forward window.
         (1..<max(2, prefetchAhead)).forEach { offset in
             let j = index + offset
