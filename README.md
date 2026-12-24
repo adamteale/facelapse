@@ -5,6 +5,8 @@ growing up. It's a Mac app: pick a person from your Photos library and it finds
 their face in every photo, lines the faces up, chooses photos spread evenly over
 the years, and morphs from one to the next.
 
+<p align="center"><img src="images/timelapse.gif" width="400" alt="A timelapse of a drawn character morphing from a baby to an old woman, with the date and age in the corner"></p>
+
 Everything happens on your Mac. No account, no uploads, no tracking.
 
 - **Picks the photos for you.** Even spacing through time, faces towards the
@@ -13,6 +15,11 @@ Everything happens on your Mac. No account, no uploads, no tracking.
 - **Exports ready to share.** Square, Instagram portrait (4:5) and story or reel
   (9:16), with the date and age if you like.
 - **Optional extras.** Straighten turned faces, and put every photo in the same light.
+
+![The player: the timelapse, a strip of the photos in it, and controls for pace, photos and look](images/player.jpg)
+
+*Maya isn't real. She's a drawing, made so that no family's photos had to be
+published, but the timelapse and the screens come from the app's own code.*
 
 ## Install
 
@@ -38,6 +45,11 @@ start watching before it finishes. If your originals are in iCloud, the first ru
 downloads what it needs and can take a while. The sidebar sets the pace, which
 photos are used and how they look. **Export** saves the video to your Movies folder.
 
+**Photos** shows everything it found, with the ones in the timelapse outlined.
+Click a photo to leave it out or make it the one used for its month.
+
+![The Photos screen: every photo by year, with the chosen ones outlined](images/photos.jpg)
+
 ## Optional extras
 
 Two features use open research models that are too big, or licensed too
@@ -60,6 +72,19 @@ differently, to ship with the app. Install
 **The relighting model is for non-commercial use only.** See [Licence](#licence).
 
 They redraw faces with AI, so the result is an interpretation, not a record. Both can be switched off in the sidebar.
+
+### Relighting
+
+Photos taken years apart rarely share the same light, and the jumps show when they
+play one after another. With the `relight` extra installed, click **Choose a light…** in
+the sidebar to see your own photos in Window, Shade, Softbox and Golden light, next
+to the originals, and pick the one you like. Shade is the gentlest and a good place to start.
+
+![Choose a light: one photo without relighting and in each of the four lights](images/relight.jpg)
+
+The photos you're looking at are relit first, and the rest follow in the
+background. Each takes several seconds, so a long timelapse can take a while.
+It suits some photos better than others, so compare before you commit to one.
 
 ## Privacy
 
