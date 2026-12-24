@@ -137,3 +137,9 @@ with their own terms, and none of them is included here:
 | [MediaPipe](https://github.com/google-ai-edge/mediapipe) | Face landmarks | Apache 2.0 |
 
 Please only make videos of people who would be happy with it.
+
+## Buy me a beer 🍺
+
+If Facelapse made you smile and you'd like to support the project, sats are always appreciated. Completely optional — the app is free and open source.
+
+**Bitcoin Lightning:** `facelapse@blink.sv`
