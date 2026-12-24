@@ -130,6 +130,36 @@ final class ExportedMovieTests: XCTestCase {
         assertColour(movie.colour(3), (0.5, 0.5, 0), "halfway through the first fade")
     }
 
+    /// In-between tones, as a video player shows them: pure colours come out
+    /// right even when the movie is saved too pale.
+    func testMoviesPlayInThePhotosColours() async throws {
+        let skin = (r: 0.85, g: 0.62, b: 0.50), shirt = (r: 0.22, g: 0.55, b: 0.40)
+        let frames = try [skin, shirt].enumerated().map {
+            try addFrame("T\($0.offset)", TestCrops.jpeg($0.element))
+        }
+        for codec in [AVVideoCodecType.h264, .hevc] {
+            let url = sandbox.root.appendingPathComponent("tones-\(codec.rawValue).mov")
+            try TimelapseExporter.export(
+                frames: frames, cache: sandbox.cache,
+                options: .init(contentFPS: 10, fadeFrames: 3, outputSize: 256, codec: codec), to: url)
+            let player = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            player.requestedTimeToleranceBefore = .zero
+            player.requestedTimeToleranceAfter = .zero
+            for (i, expected) in [skin, shirt].enumerated() {
+                let shown = try await player.image(at: CMTime(value: CMTimeValue(i), timescale: 10)).image
+                var pixel = [UInt8](repeating: 0, count: 4)
+                let context = try XCTUnwrap(CGContext(
+                    data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+                context.draw(shown, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                for (got, wanted) in zip(pixel, [expected.r, expected.g, expected.b]) {
+                    XCTAssertEqual(Double(got) / 255, wanted, accuracy: 0.03, "\(codec.rawValue) photo \(i): \(pixel)")
+                }
+            }
+        }
+    }
+
     func testExportsWhatThePlayerShows() async throws {
         let frames = try (0..<2).map { i -> Frame in
             _ = try addFrame("F\(i)", TestCrops.jpeg(green), tier: "fixed")

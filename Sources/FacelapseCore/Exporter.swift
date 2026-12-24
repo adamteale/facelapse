@@ -282,6 +282,10 @@ public enum TimelapseExporter {
                   let pixelBuffer = pixelBufferOut
             else { throw AssetLoadError.failed("pixel buffer unavailable") }
 
+            // The photos are drawn in sRGB. Unless told, the encoder takes
+            // them for video tones and the movie plays paler than the photos.
+            CVBufferSetAttachment(
+                pixelBuffer, kCVImageBufferCGColorSpaceKey, colorspace, .shouldPropagate)
             CVPixelBufferLockBaseAddress(pixelBuffer, [])
             defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
             guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else {
@@ -302,6 +306,9 @@ public enum TimelapseExporter {
             context.interpolationQuality = .high
             context.setFillColor(CGColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1))
             context.fill(fullRect)
+            // The photos are added up from nothing: a grey base would lighten them.
+            context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(photoRect)
             guard let current = image(for: index) else {
                 throw AssetLoadError.failed("crop decode failed at frame \(index)")
             }
@@ -337,7 +344,7 @@ public enum TimelapseExporter {
                 context.restoreGState()
             }
             // Temporal mix: EXACT weighted sum via .plusLighter over the
-            // dark fill — additive blending of each frame at its normalized
+            // black base — additive blending of each frame at its normalized
             // weight equals the player's tri-blend shader linear sum
             // (Σw = 1, sources opaque ⇒ no clamping). The morph interior
             // (faded out towards its rim) goes on top with normal blending.
