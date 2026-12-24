@@ -171,12 +171,13 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
     // Mesh-warp morph state (see MeshWarp.swift). Memos are keyed by
     // faceUUID and guarded by textureLock like the texture dict: the async
     // warm path writes them off-thread, draw() reads them on-thread.
-    private enum LandmarkMemoEntry {
-        case pending              // async landmark lookup in flight
+    private enum FeaturePoints {
+        case pending              // being worked out
         case ready([CGPoint])
         case failed               // lookup failed; stays failed this session
     }
-    private var landmarkMemo: [String: LandmarkMemoEntry] = [:]
+    private var featurePoints: [String: FeaturePoints] = [:]
+    private let pointsQueue = DispatchQueue(label: "facelapse.points", qos: .userInitiated)
     private var meshMemo: [String: CanonicalFaceMesh] = [:]
     private var meshOverlay: MeshWarpOverlay?
 
@@ -287,7 +288,7 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
         touchOrder.removeAll { !keep.contains($0) }
         inflight = inflight.filter { keep.contains($0) }
         textureLock.lock()
-        landmarkMemo = landmarkMemo.filter { keep.contains($0.key) }
+        featurePoints = featurePoints.filter { keep.contains($0.key) }
         meshMemo = meshMemo.filter { keep.contains($0.key) }
         textureLock.unlock()
         for frame in frames.prefix(2) {
@@ -311,7 +312,8 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
         textures.removeAll()
         touchOrder.removeAll()
         inflight.removeAll()
-        denseMemo.removeAll()
+        featurePoints.removeAll()
+        meshMemo.removeAll()
         textureGeneration += 1  // orphan in-flight loads from the old tier
         textureLock.unlock()
         if !playlist.isEmpty {
@@ -481,13 +483,9 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
             let j = index + offset
             if j < count { requestTextureAsync(for: playlist[j]) }
         }
-        // Warm the landmark memo across the same window so an upcoming
-        // crossfade finds both sides ready. First sight marks the entry
-        // pending and kicks one async lookup; that frame stays on the quad
-        // path, later frames are morph-eligible.
-        (1..<max(2, prefetchAhead)).forEach { offset in
-            let j = index + offset
-            if j < count { _ = memoizedLandmarks(for: playlist[j]) }
+        // Their points too, so both sides are ready when a morph starts.
+        for j in index..<min(count, index + max(2, prefetchAhead)) {
+            _ = morphPoints(for: playlist[j])
         }
 
         let current = texture(for: playlist[index])
@@ -512,8 +510,8 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
         if blend > 0.001, index != nextIndex {
             let frameA = playlist[index]
             let frameB = playlist[nextIndex]
-            // Dense landmarks on both sides and a modest head turn, or the
-            // pair just dissolves (morphPoints memoizes, so this is cheap).
+            // Points for both photos and a modest head turn, or the pair
+            // just dissolves (morphPoints memoizes, so this is cheap).
             if abs(frameA.yaw - frameB.yaw) <= MorphMeshData.maxYawGap,
                let texA = texture(for: frameA), let texB = texture(for: frameB), texA !== texB,
                let pointsA = morphPoints(for: frameA),
@@ -522,7 +520,7 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
                let mesh = canonicalMesh(for: frameA, points: pointsA) {
                 morphDraw = MorphMeshData(
                     pointsA: pointsA, pointsB: pointsB, triangles: mesh.triangles,
-                    size: DenseLandmarkSidecar.space,
+                    size: FacePoints.space,
                     t: Double(blend)
                 ).map { ($0, frameA.faceUUID, texA, texB) }
             }
@@ -632,68 +630,34 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
 
     /// MARK: - Mesh-warp landmarks
 
-    /// Morph geometry: the MediaPipe 468-pt sidecar (nostril/mouth/brow-grade
-    /// correspondence), or nil when the batch pass hasn't covered this frame,
-    /// in which case its fades dissolve. Vision's 76-pt sidecars are never
-    /// used here: their stored points don't line up with the picture.
-    /// Memoized (negative results too): this runs per render tick.
-    private var denseMemo: [String: [CGPoint]?] = [:]
+    /// Where the features are in the version of the photo on show, or nil
+    /// while that is being worked out and when the face can't be read: its
+    /// fades dissolve then. Finding them takes a few milliseconds the first
+    /// time, so never on this thread.
     private func morphPoints(for frame: Frame) -> [CGPoint]? {
         textureLock.lock()
-        if let memoed = denseMemo[frame.faceUUID] {
-            textureLock.unlock()
-            return memoed
+        defer { textureLock.unlock() }
+        if let known = featurePoints[frame.faceUUID] {
+            if case .ready(let points) = known { return points }
+            return nil
         }
-        textureLock.unlock()
-        let dense = cache.denseLandmarks(faceUUID: frame.faceUUID)
-        textureLock.lock()
-        denseMemo[frame.faceUUID] = dense
-        textureLock.unlock()
-        return dense
-    }
-
-    /// Memoized 76-point landmarks for a frame's crop. A memo hit is free.
-    /// On first sight: if the on-disk sidecar already exists, the lookup is
-    /// a small JSON read done inline (once per face); otherwise the render
-    /// thread NEVER runs Vision — the entry is marked pending, one
-    /// background cropLandmarks call warms the sidecar + memo, and nil is
-    /// returned so this frame uses the quad path.
-    private func memoizedLandmarks(for frame: Frame) -> [CGPoint]? {
-        textureLock.lock()
-        if let entry = landmarkMemo[frame.faceUUID] {
-            textureLock.unlock()
-            switch entry {
-            case .ready(let points): return points
-            case .pending, .failed: return nil
-            }
-        }
-        let sidecarExists = FileManager.default.fileExists(
-            atPath: cache.landmarksURL(for: frame.faceUUID).path)
-        textureLock.unlock()
-
-        if sidecarExists {
-            let points = cache.cropLandmarks(faceUUID: frame.faceUUID)
-            textureLock.lock()
-            landmarkMemo[frame.faceUUID] = points.map { LandmarkMemoEntry.ready($0) } ?? .failed
-            textureLock.unlock()
-            return points
-        }
-
-        textureLock.lock()
-        landmarkMemo[frame.faceUUID] = .pending
-        textureLock.unlock()
-        let faceUUID = frame.faceUUID
-        DispatchQueue.global(qos: .userInitiated).async { [weak self, cache] in
-            let points = cache.cropLandmarks(faceUUID: faceUUID)
+        featurePoints[frame.faceUUID] = .pending
+        let generation = textureGeneration, pinTier = streamTier
+        pointsQueue.async { [weak self, cache] in
+            let points = cache.facePoints(of: cache.playbackURL(
+                for: frame, preferRaw: CropCache.preferRawTier, pinTier: pinTier))
             guard let self else { return }
             self.textureLock.lock()
-            self.landmarkMemo[faceUUID] = points.map { LandmarkMemoEntry.ready($0) } ?? .failed
+            if self.textureGeneration == generation {   // else another version is on show
+                self.featurePoints[frame.faceUUID] = points.map { .ready($0) } ?? .failed
+            }
             self.textureLock.unlock()
+            DispatchQueue.main.async { self.lastOverlayIndex = -1 }
         }
         return nil
     }
 
-    /// Canonical triangulation memoized per face — Delaunay over ~76 points
+    /// Canonical triangulation memoized per face — Delaunay over 88 points
     /// runs at most once per face per session.
     private func canonicalMesh(for frame: Frame, points: [CGPoint]) -> CanonicalFaceMesh? {
         textureLock.lock()

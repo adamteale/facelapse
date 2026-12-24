@@ -25,13 +25,13 @@ final class RendererMorphTests: XCTestCase {
     private func brightnessBetweenPositions(tiers: [String]) throws -> UInt8 {
         try centreRed(position: 1.0 / 3.0, frames: [216.0, 296.0].enumerated().map { i, x in
             let uuid = "F\(i)-\(tiers.joined(separator: "-"))"
-            try sandbox.write(
+            let crop = try sandbox.write(
                 TestCrops.jpeg((1, 1, 1), square: (0, 0, 0), squareX: x,
                                pixels: tiers[i].hasPrefix("relit") ? 1024 : 512),
                 faceUUID: uuid, tier: tiers[i])
-            try sandbox.writeDenseLandmarks(faceUUID: uuid, centerX: x)
+            try sandbox.writeFacePoints(of: crop, centerX: x)
             return .stub(faceUUID: uuid)
-        })
+        }, waitForLoads: true)
     }
 
     /// Red channel in the middle of what the player draws at `position`.

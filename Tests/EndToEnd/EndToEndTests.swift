@@ -106,12 +106,7 @@ final class EndToEndTests: XCTestCase {
                                     try movie.picture(at: Double(i + 1) / 4))
             return try movie.picture(at: (Double(i) + 0.5) / 4).faceDifference(from: fade)
         }
-        // Known gap: morphs need landmark files, which only the developer
-        // command `facelapse dense` makes. Once the app makes them itself
-        // this fails: then delete the XCTExpectFailure.
-        XCTExpectFailure("the app only fades: it makes no landmarks") {
-            XCTAssertGreaterThan(moved.max()!, 5, "photos fade instead of morphing")
-        }
+        XCTAssertGreaterThan(moved.max()!, 5, "photos fade instead of morphing")
     }
 
     func testChoicesAreKept() throws {

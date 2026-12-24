@@ -178,17 +178,18 @@ final class ExportedMovieTests: XCTestCase {
     }
 
     /// The same face 80 px further right in the second photo: a black square
-    /// plus landmarks.
+    /// plus the points around it.
     private func movingFace(
-        tiers: [String] = ["raw", "raw"], yaws: [Double] = [0, 0], dense: Bool = true
+        tiers: [String] = ["raw", "raw"], yaws: [Double] = [0, 0], points: Bool = true
     ) throws -> [Frame] {
         try [216.0, 296.0].enumerated().map { i, x in
             let uuid = "F\(i)"
             _ = try addFrame(uuid, TestCrops.jpeg(
                 white, square: black, squareX: x,
                 pixels: tiers[i].hasPrefix("relit") ? 1024 : 512), tier: tiers[i])
-            if dense {
-                try sandbox.writeDenseLandmarks(faceUUID: uuid, centerX: x)
+            if points {
+                try sandbox.writeFacePoints(
+                    of: sandbox.cache.cropURL(faceUUID: uuid, tier: tiers[i]), centerX: x)
             }
             return Frame(
                 facePK: 0, faceUUID: uuid, assetPK: 0, assetUUID: "",
@@ -242,9 +243,10 @@ final class ExportedMovieTests: XCTestCase {
         try await assertBetweenPositions(movingFace(yaws: [-0.25, 0.25]), white, "turned")
     }
 
-    /// Like the player: Vision's sparse landmarks never drive a morph.
-    func testSparseLandmarksDissolve() async throws {
-        let frames = try movingFace(dense: false)
+    /// The points once kept beside the crops are turned half round: they are
+    /// for judging gaze and must never drive a morph.
+    func testOldLandmarksDissolve() async throws {
+        let frames = try movingFace(points: false)
         for (frame, x) in zip(frames, [216.0, 296.0]) {
             let grid = (0..<36).map { p -> CGPoint in
                 let column = Double(p % 6), row = Double(p / 6)

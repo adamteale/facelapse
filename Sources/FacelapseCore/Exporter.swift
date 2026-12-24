@@ -248,17 +248,19 @@ public enum TimelapseExporter {
             return made
         }
         // Morph geometry per playlist pair, or nil where the pair dissolves.
-        // The player's rules: dense landmarks on both sides and a modest
-        // head turn.
+        // The player's rules: points for both photos and a modest head turn.
         struct MorphPair { let before, after: [CGPoint]; let mesh: CanonicalFaceMesh }
         var pairCache: [Int: MorphPair?] = [:]
+        func shownURL(_ frame: Frame) -> URL {
+            cache.playbackURL(for: frame, preferRaw: CropCache.preferRawTier)
+        }
         func morphPair(_ index: Int) -> MorphPair? {
             if let known = pairCache[index] { return known }
             let a = frames[index], b = frames[index + 1]
             var pair: MorphPair?
             if abs(a.yaw - b.yaw) <= MorphMeshData.maxYawGap,
-               let ptsA = cache.denseLandmarks(faceUUID: a.faceUUID),
-               let ptsB = cache.denseLandmarks(faceUUID: b.faceUUID) {
+               let ptsA = cache.facePoints(of: shownURL(a)),
+               let ptsB = cache.facePoints(of: shownURL(b)) {
                 pair = MorphPair(before: ptsA, after: ptsB, mesh: .build(reference: ptsA))
             }
             pairCache[index] = .some(pair)
@@ -372,7 +374,7 @@ public enum TimelapseExporter {
                         after: forward ? other : current,
                         beforePoints: pair.before, afterPoints: pair.after,
                         mesh: pair.mesh, t: forward ? blend : 1 - blend,
-                        pointSpace: DenseLandmarkSidecar.space, feathered: true,
+                        pointSpace: FacePoints.space, feathered: true,
                         canonical: options.canonical,
                         // Each side straightened by its own yaw.
                         canonicalAPoints: options.canonical ? FaceLandmarks.poseFrontalized(

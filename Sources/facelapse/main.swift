@@ -49,7 +49,7 @@ func printUsage() {
                                           Render + cache aligned crops (resumable)
         facelapse frontalize NAME|PK [--min-yaw D] [--jobs K] [--limit N] [--clear] [--realign-tier]
                                           S3 pose-normalize batch; --realign-tier = mediapipe rigid realign of existing tier crops in place (no re-render)
-        facelapse dense NAME|PK           Batch-generate 468-pt mediapipe morph geometry (nostril/mouth/brow-grade morphs)
+        facelapse dense NAME|PK           Batch-generate 468-pt mediapipe landmarks for the canonical tier (morphs don't need them)
         facelapse canonical NAME|PK       Bake the experimental canonical tier (template-warped crops; player 'canonical view' toggle)
                                           Aligned-contact sheet + debug overlays
     """)
@@ -990,7 +990,7 @@ do {
         exit(0)
 
     case "dense":
-        // Dense morph geometry: batch-generate MediaPipe 468-pt sidecars for
+        // Dense landmarks: batch-generate MediaPipe 468-pt sidecars for
         // a person's cached crops (frontal-preferred — geometry must match
         // the pixels playback serves). Resumable (existing dense skipped).
         guard args.count >= 2 else {

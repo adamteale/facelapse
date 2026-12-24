@@ -24,18 +24,18 @@ public final class SandboxCache {
         return url
     }
 
-    /// A dense landmark sidecar whose 468 points surround `centerX`, in the
-    /// 512-pixel space every sidecar uses whatever size its crop is served at.
-    public func writeDenseLandmarks(faceUUID: String, centerX: Double) throws {
-        let points = (0..<DenseLandmarkSidecar.expectedCount).map { i -> [Double] in
-            let column = Double(i % 26), row = Double(i / 26)
-            return [centerX - 150 + column * 12 + Double(i * 37 % 7) / 2,
-                    106 + row * 17 + Double(i * 53 % 7) / 2]
+    /// Saved points surrounding `centerX` for the crop at `crop`: it has no
+    /// face to find any in. In 512-pixel space, whatever size the crop is.
+    public func writeFacePoints(of crop: URL, centerX: Double) throws {
+        let points = (0..<FacePoints.count).map { i -> CGPoint in
+            let column = Double(i % 11), row = Double(i / 11)
+            return CGPoint(x: centerX - 150 + column * 30 + Double(i * 37 % 7) / 2,
+                           y: 106 + row * 43 + Double(i * 53 % 7) / 2)
         }
-        let url = cache.denseLandmarksURL(for: faceUUID)
+        let url = cache.pointsURL(of: crop)!
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(DenseLandmarkSidecar(points: points)).write(to: url)
+        try JSONEncoder().encode(points).write(to: url)
     }
 }
 
