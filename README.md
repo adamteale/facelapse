@@ -9,7 +9,13 @@ the years, and morphs from one to the next.
 
 > **Security note:** The current release is not notarized by Apple, so macOS may warn before opening it. Only proceed if you trust the source and have checked the download against the release's `SHA256SUMS.txt`. See [installation steps](#install) below.
 
-<p align="center"><img src="images/timelapse.gif" width="400" alt="A timelapse of a drawn character morphing from a baby to an old woman, with the date and age in the corner"></p>
+<p align="center"><a href="https://github.com/adamteale/facelapse/blob/main/images/facelapse-demo.mp4"><img src="images/lifetime-demo.gif" width="360" alt="A fictional woman ages from childhood to old age in a Facelapse timelapse"></a></p>
+
+<p align="center"><strong><a href="https://github.com/adamteale/facelapse/blob/main/images/facelapse-demo.mp4">Watch the 17-second video with sound</a></strong> · <a href="https://raw.githubusercontent.com/adamteale/facelapse/main/images/facelapse-demo.mp4">Download MP4</a></p>
+
+![Ten synthetic portraits of a fictional person from childhood to old age](images/lifetime-portraits.jpg)
+
+*The demo uses AI-generated portraits of a fictional person. The face alignment and morphing are rendered by Facelapse itself.*
 
 Everything happens on your Mac. No account, no uploads, no tracking.
 
@@ -22,8 +28,7 @@ Everything happens on your Mac. No account, no uploads, no tracking.
 
 ![The player: the timelapse, a strip of the photos in it, and controls for pace, photos and look](images/player.jpg)
 
-*Maya isn't real. She's a drawing, made so that no family's photos had to be
-published, but the timelapse and the screens come from the app's own code.*
+*The app screenshots use Maya, a fictional drawn character. No family's private photos were used.*
 
 ## Install
 
