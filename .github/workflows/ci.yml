@@ -32,9 +32,7 @@ jobs:
           fetch-depth: 0
       - run: scripts/build_app.sh "0.0.${{ github.run_number }}"
       - name: Use the app from end to end
-        run: swift test --filter FacelapseEndToEndTests
-        env:
-          FACELAPSE_APP: dist/Facelapse.app
+        run: scripts/test_app.sh dist/Facelapse-*.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Facelapse

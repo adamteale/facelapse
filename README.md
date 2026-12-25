@@ -34,6 +34,16 @@ Everything happens on your Mac. No account, no uploads, no tracking.
 
 You need macOS 14 or later and a Mac with Apple silicon.
 
+| | macOS | Photos |
+| --- | --- | --- |
+| Last tested with a real library | 27.3 | 12.0 |
+| Should work, but not tested | 14 to 27.2 | The version that comes with that macOS |
+| Won't run | 13 and earlier, or any Intel Mac | |
+
+Photos comes with macOS, and Facelapse reads its private database, so a newer macOS
+than the one tested may need an update to Facelapse. If you use it on another version,
+please [open an issue](https://github.com/adamteale/facelapse/issues) to say whether it works.
+
 1. Download `Facelapse-<version>.zip` from the [latest release](https://github.com/adamteale/facelapse/releases/latest),
    unzip it and move Facelapse to Applications.
 2. Try opening Facelapse. If macOS cannot verify the developer or says it cannot check

@@ -1,5 +1,6 @@
 # Pushing a tag like v0.1.0 tests, builds and publishes a release with the
-# app attached. With the signing secrets set (see CONTRIBUTING.md) the app is
+# app attached. The tests use the very file that is published, and nothing is
+# published if one fails. With the signing secrets set (see CONTRIBUTING.md) the app is
 # signed and notarized; without them macOS warns people on first open.
 name: Release
 on:
@@ -22,6 +23,11 @@ jobs:
         with:
           fetch-depth: 0
       - run: swift test
+      - name: Python tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet numpy opencv-python-headless
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tools
       - name: Set up signing
         if: env.CERTIFICATE != ''
         run: |
@@ -43,6 +49,8 @@ jobs:
             echo "NOTARY_PROFILE=facelapse" >> "$GITHUB_ENV"
           fi
       - run: scripts/build_app.sh "$GITHUB_REF_NAME"
+      - name: Use the app from end to end
+        run: scripts/test_app.sh dist/Facelapse-*.zip
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

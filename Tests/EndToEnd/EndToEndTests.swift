@@ -6,7 +6,7 @@ import XCTest
 /// way someone would, and checks what it shows and saves. Needs the app:
 ///
 ///     scripts/build_app.sh
-///     FACELAPSE_APP=dist/Facelapse.app swift test --filter FacelapseEndToEndTests
+///     scripts/test_app.sh dist/Facelapse-0.0.0.zip
 ///
 /// Not covered, so check by hand before a release (see CONTRIBUTING.md):
 /// macOS's own permission prompts, iCloud downloads and the optional extras.
