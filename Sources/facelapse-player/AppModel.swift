@@ -333,10 +333,8 @@ final class AppModel: ObservableObject {
 
     /// Photos the timeline may show: on disk, in the date range, not excluded.
     private func playlistCandidates() -> [Frame] {
-        let dated = FrameCurator.filterByDate(
-            rawFrames,
-            from: filters.startDate?.timeIntervalSince1970,
-            to: filters.endDate?.timeIntervalSince1970)
+        let dated = FrameCurator.filterByDay(
+            rawFrames, from: filters.startDate, to: filters.endDate)
         let allowed = filters.excludeSunglasses
             ? FrameCurator.excludingGlassesTypes(
                 dated, values: SmoothPathConfig.defaultSunglassesValues)

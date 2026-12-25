@@ -177,13 +177,27 @@ public enum FrameCurator {
 }
 extension FrameCurator {
     /// Inclusive date-range filter (unix seconds; nil bound = unbounded).
-    /// Pure; used by the player's start/end-date tool and CLI --from/--to.
+    /// Pure; used by CLI --from/--to.
     public static func filterByDate(
         _ frames: [Frame], from: Double?, to: Double?
     ) -> [Frame] {
         frames.filter { frame in
             (from == nil || frame.dateUNIX >= from!)
                 && (to == nil || frame.dateUNIX <= to!)
+        }
+    }
+
+    /// The player's From and To: whole days, both included. A date picker
+    /// hands back a hidden time of day along with the day, so ignore it.
+    public static func filterByDay(
+        _ frames: [Frame], from: Date?, to: Date?,
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> [Frame] {
+        let start = from.map { calendar.startOfDay(for: $0).timeIntervalSince1970 }
+        let end = to.flatMap { calendar.dateInterval(of: .day, for: $0)?.end.timeIntervalSince1970 }
+        return frames.filter { frame in
+            (start == nil || frame.dateUNIX >= start!)
+                && (end == nil || frame.dateUNIX < end!)
         }
     }
 
@@ -197,25 +211,27 @@ extension FrameCurator {
     }
 }
 
-/// Age computation for timeline overlays. Deterministic (average year
-/// length — no Calendar), so exports and the player always agree.
+/// The age shown over the timeline, for the player and exports alike.
 public enum PersonAge {
-    static let yearSeconds: Double = 365.2425 * 86_400
+    /// An average month, for spacing photos out. Ages use the calendar.
     static let monthSeconds: Double = 30.44 * 86_400
 
-    /// Whole years old at `date`, or nil if `date` precedes the birthday.
-    public static func years(birthday: Double, date: Double) -> Int? {
-        guard date >= birthday else { return nil }
-        return Int((date - birthday) / yearSeconds)
-    }
-
-    /// Display label: "14" from age 2 up; "0y 7m"-style below that
-    /// (months read better for babies). nil if unborn.
-    public static func label(birthday: Double, date: Double) -> String? {
-        guard let y = years(birthday: birthday, date: date) else { return nil }
-        guard y < 2 else { return "\(y)" }
-        let months = Int((date - birthday) / monthSeconds)
-        return "\(months / 12)y \(months % 12)m"
+    /// "14" from age 2 up; "0y 7m"-style below that (months read better for
+    /// babies). nil before the day of birth.
+    ///
+    /// Counts calendar days, so the age changes on the birthday itself. The
+    /// time of day is ignored: a birthday carries whatever time it was set
+    /// with.
+    public static func label(
+        birthday: Double, date: Double,
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> String? {
+        let born = calendar.startOfDay(for: Date(timeIntervalSince1970: birthday))
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: date))
+        guard day >= born else { return nil }
+        let age = calendar.dateComponents([.year, .month], from: born, to: day)
+        guard let years = age.year, let months = age.month else { return nil }
+        return years < 2 ? "\(years)y \(months)m" : "\(years)"
     }
 }
 

@@ -526,6 +526,25 @@ final class AppModelTests: XCTestCase {
         return frames
     }
 
+    /// The pickers show only the day, but carry a time that can fall on
+    /// either side of a photo taken that day.
+    func testFromAndToKeepPhotosTakenOnThoseDays() throws {
+        _ = try bindForRooms(20)
+        let all = model.playlist
+        XCTAssertGreaterThan(all.count, 4)
+        let calendar = Calendar(identifier: .gregorian)
+        func midnight(_ frame: Frame) -> Date {
+            calendar.startOfDay(for: Date(timeIntervalSince1970: frame.dateUNIX))
+        }
+        var limits = model.filters
+        limits.startDate = midnight(all[1]).addingTimeInterval(82_800)
+        limits.endDate = midnight(all[3])
+        model.filters = limits
+        spin(0.5)
+        XCTAssertEqual(model.playlist.first?.faceUUID, all[1].faceUUID)
+        XCTAssertEqual(model.playlist.last?.faceUUID, all[3].faceUUID)
+    }
+
     func testARoomShowsOnlyItsOwnPhotosAndReplacesTheOnesItCannotUse() throws {
         defer { CropCache.room = nil }
         let frames = try bindForRooms(20)

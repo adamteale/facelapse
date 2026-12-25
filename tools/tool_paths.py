@@ -15,5 +15,15 @@ def root():
 
 LBM = os.path.join(root(), "LBM")
 LIVEPORTRAIT = os.path.join(root(), "liveportrait")
+# The Stable Diffusion parts LBM builds on, in Hugging Face's own cache.
+IMAGE_ENCODER = "stabilityai/stable-diffusion-xl-base-1.0"
+IMAGE_ENCODER_VERSION = "462165984030d82259a11f4367a4eed129e94a7b"
 FACE_MODEL = os.environ.get(
     "FACELAPSE_MP_MODEL", os.path.join(root(), "models/face_landmarker.task"))
+
+
+def image_encoder():
+    """The folder holding that exact version, downloaded if it's missing."""
+    from huggingface_hub import snapshot_download
+    return snapshot_download(IMAGE_ENCODER, revision=IMAGE_ENCODER_VERSION, allow_patterns=[
+        "scheduler/*", "vae/config.json", "vae/diffusion_pytorch_model.safetensors"])

@@ -157,22 +157,74 @@ extension FaceQueryTests {
 }
 
 extension FaceQueryTests {
-    func testPersonAgeLabels() {
-        let birth = Self.jan1980
-        // Unborn → nil.
-        XCTAssertNil(PersonAge.label(birthday: birth, date: birth - 1))
-        // Day of birth → 0y 0m.
-        XCTAssertEqual(PersonAge.label(birthday: birth, date: birth), "0y 0m")
-        // 7 months old.
-        XCTAssertEqual(
-            PersonAge.label(birthday: birth, date: birth + 7 * PersonAge.monthSeconds),
-            "0y 7m")
-        // ~2 years → plain years.
-        XCTAssertEqual(
-            PersonAge.label(birthday: birth, date: birth + 2.05 * PersonAge.yearSeconds),
-            "2")
-        // 14 years.
-        let y14 = PersonAge.years(birthday: birth, date: birth + 14.4 * PersonAge.yearSeconds)
-        XCTAssertEqual(y14, 14)
+    private func time(_ text: String, _ calendar: Calendar) -> Double {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.date(from: text)!.timeIntervalSince1970
+    }
+
+    private func calendar(_ zone: String) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: zone)!
+        return calendar
+    }
+
+    func testAgesChangeOnTheBirthday() {
+        for zone in ["UTC", "America/New_York", "Pacific/Auckland"] {
+            let calendar = calendar(zone)
+            func age(_ born: String, _ day: String) -> String? {
+                PersonAge.label(
+                    birthday: time(born, calendar), date: time(day, calendar), calendar: calendar)
+            }
+            let born = "2015-06-10 14:30:00"
+            XCTAssertNil(age(born, "2015-06-09 23:59:59"), zone)
+            // Earlier on the day than the time the birthday happens to carry.
+            XCTAssertEqual(age(born, "2015-06-10 08:00:00"), "0y 0m", zone)
+            XCTAssertEqual(age(born, "2015-07-09 23:59:59"), "0y 0m", zone)
+            XCTAssertEqual(age(born, "2015-07-10 00:00:00"), "0y 1m", zone)
+            XCTAssertEqual(age(born, "2016-06-09 23:59:59"), "0y 11m", zone)
+            XCTAssertEqual(age(born, "2016-06-10 00:00:00"), "1y 0m", zone)
+            XCTAssertEqual(age(born, "2017-06-09 23:59:59"), "1y 11m", zone)
+            XCTAssertEqual(age(born, "2017-06-10 00:00:00"), "2", zone)
+            for years in 2...18 {
+                XCTAssertEqual(age(born, "\(2015 + years)-06-10 09:00:00"), "\(years)", zone)
+                XCTAssertEqual(
+                    age(born, "\(2016 + years)-06-09 21:00:00"), "\(years)", zone)
+            }
+            // Born on 29 February: a year older on the 28th in ordinary years.
+            XCTAssertEqual(age("2016-02-29 12:00:00", "2019-02-27 12:00:00"), "2", zone)
+            XCTAssertEqual(age("2016-02-29 12:00:00", "2019-02-28 12:00:00"), "3", zone)
+            XCTAssertEqual(age("2016-02-29 12:00:00", "2020-02-28 12:00:00"), "3", zone)
+            XCTAssertEqual(age("2016-02-29 12:00:00", "2020-02-29 08:00:00"), "4", zone)
+        }
+    }
+
+    func testFromAndToIncludeTheWholeOfBothDays() {
+        // Auckland's clocks went forward on 24 September 2023: a 23-hour day.
+        for (zone, first, last) in [
+            ("UTC", "2023-06-10", "2023-06-12"),
+            ("America/New_York", "2023-06-10", "2023-06-12"),
+            ("Pacific/Auckland", "2023-09-22", "2023-09-24"),
+        ] {
+            let calendar = calendar(zone)
+            let start = time("\(first) 00:00:00", calendar)
+            let end = time("\(last) 23:59:59", calendar)
+            let frames = [start - 1, start, end, end + 1].map { frame(date: $0) }
+            // Pickers carry any time of day.
+            for clock in ["00:00:00", "14:00:00", "23:59:59"] {
+                let from = Date(timeIntervalSince1970: time("\(first) \(clock)", calendar))
+                let to = Date(timeIntervalSince1970: time("\(last) \(clock)", calendar))
+                func kept(_ from: Date?, _ to: Date?) -> [Double] {
+                    FrameCurator.filterByDay(frames, from: from, to: to, calendar: calendar)
+                        .map(\.dateUNIX)
+                }
+                XCTAssertEqual(kept(from, to), [start, end], "\(zone) \(clock)")
+                XCTAssertEqual(kept(from, nil), [start, end, end + 1], "\(zone) \(clock)")
+                XCTAssertEqual(kept(nil, to), [start - 1, start, end], "\(zone) \(clock)")
+                XCTAssertEqual(kept(nil, nil).count, 4)
+            }
+        }
     }
 }

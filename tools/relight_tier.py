@@ -116,6 +116,18 @@ def copy_db(tmp):
 LINGER = 45
 
 
+def load_model():
+    """LBM asks Hugging Face for the newest image encoder by name each time.
+    Give it the folder with the version setup.sh installed instead."""
+    from lbm.inference import utils
+    build = utils._get_model_from_config
+    encoder = tool_paths.image_encoder()
+    utils._get_model_from_config = lambda **config: build(
+        **{**config, "backbone_signature": encoder})
+    return utils.get_model(os.path.join(LBM_ROOT, "ckpts", "relighting"),
+                           torch_dtype=torch.float32, device="mps")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pk", type=int, required=True)
@@ -164,7 +176,7 @@ def main():
     SIZE = a.size
     recipe_version = bake_state.recipe_name(a.feather, a.gamma, a.strength)
 
-    from lbm.inference import get_model
+    import lbm.inference  # noqa: F401  fail now, not at the first photo
     import mediapipe as mp
     from mediapipe.tasks import python as mp_tasks
     from mediapipe.tasks.python.vision import FaceLandmarker, FaceLandmarkerOptions, RunningMode
@@ -306,8 +318,7 @@ def main():
             tier.unlit.add(uuid)
             return False  # B&W guard: no relit file → playback falls back to frontal
         if model is None:
-            model = get_model(os.path.join(LBM_ROOT, "ckpts", "relighting"),
-                              torch_dtype=torch.float32, device="mps")
+            model = load_model()
         if tier.bg is None:
             # To BGR, like the photos.
             tier.bg = TARGETS[tier.light](SIZE, SIZE)[..., ::-1].astype(np.float32)

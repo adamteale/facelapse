@@ -74,11 +74,8 @@ relight() {
     weights "$ROOT/lbm-venv/bin/python" jasperai/LBM_relighting \
         "$LBM_WEIGHTS" "$ROOT/LBM/ckpts/relighting" config.yaml model.safetensors
     # The image encoder LBM builds on, into Hugging Face's own cache.
-    "$ROOT/lbm-venv/bin/python" - <<'PY'
-from huggingface_hub import snapshot_download
-snapshot_download("stabilityai/stable-diffusion-xl-base-1.0", allow_patterns=[
-    "scheduler/*", "vae/config.json", "vae/diffusion_pytorch_model.safetensors"])
-PY
+    PYTHONPATH="$HERE" "$ROOT/lbm-venv/bin/python" -B -c \
+        "import tool_paths; tool_paths.image_encoder()"
 }
 
 case "${1:-}" in straighten|relight|all) ;; *) usage ;; esac
