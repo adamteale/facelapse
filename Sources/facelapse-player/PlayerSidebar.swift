@@ -151,6 +151,32 @@ struct PlayerSidebar: View {
 
     private var look: some View {
         section("Look") {
+            HStack {
+                Text("Same room")
+                Spacer()
+                Picker("Room", selection: $model.room) {
+                    Text("Off").tag(Room?.none)
+                    Divider()
+                    ForEach(Room.allCases, id: \.self) { Text($0.title).tag(Room?.some($0)) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            .help("Shows the person in one place for the whole video: same background, same light. Uses only photos where they can be cut out cleanly.")
+            if let room = model.room {
+                Text(PlayerText.preparing(room, model: model))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                photoLooks
+            }
+        }
+    }
+
+    /// What can be done to photos in their own surroundings.
+    private var photoLooks: some View {
+        Group {
             if model.materializeActive {
                 Text("Showing originals until the photos are ready.")
                     .font(.caption)
@@ -361,6 +387,24 @@ enum PlayerText {
         return String(format: "%d:%02d", whole / 60, whole % 60)
     }
 
+    /// How far the photos for a room are.
+    static func preparing(_ room: Room, model: AppModel) -> String {
+        let ready = model.playlist.count, all = model.roomPicks.count
+        if model.roomStuck {
+            return "The original photos can't be loaded. Check your connection, then choose the room again."
+        }
+        if all < 2 {
+            return model.materializeActive ? "Waiting for the photos to be ready."
+                : "Not enough photos show \(model.selectedPersonLabel) clearly, with their shoulders in the picture. Try allowing more photos."
+        }
+        if ready < all {
+            return model.materializeActive && !model.cache.hasRoomLight(personPK: model.currentPersonPK)
+                ? "Starts when all the photos are ready."
+                : "Preparing: \(ready) of \(all) photos."
+        }
+        return "\(all) photos. Straightening and relighting are off in a room."
+    }
+
     /// What a version of a photo is called on screen, from its cache folder.
     static func version(_ tier: String) -> String {
         switch tier {
@@ -368,6 +412,8 @@ enum PlayerText {
         case "fixed": return "Colour balanced"
         case "frontal": return "Straightened"
         case "even": return "Evened out"
+        case _ where tier.hasPrefix("room-"):
+            return Room(rawValue: String(tier.dropFirst(5)))?.title ?? tier
         default: return tier.hasPrefix("relit-") ? "Relit, \(tier.dropFirst(6))" : tier
         }
     }

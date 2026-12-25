@@ -195,6 +195,7 @@ struct WorkspaceView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 model.refreshRelitBakeProgress()
+                createRendererIfReady()   // for a room, nothing above may have changed
             }
         }
     }
@@ -227,7 +228,8 @@ struct WorkspaceView: View {
     private func createRendererIfReady() -> Bool {
         guard renderer == nil,
               model.materializedCount >= 2,
-              !model.playlist.isEmpty else { return false }
+              // A room may have nothing to show, ever: its setting is in there.
+              !model.playlist.isEmpty || model.room != nil else { return false }
         SelectDebug.log("renderer CREATED (materialized=\(model.materializedCount) playlist=\(model.playlist.count))")
         let r = TimelapseRenderer()
         r.setPlaylist(model.playlist, preservePosition: false)
@@ -311,6 +313,11 @@ struct WorkspaceHeader: View {
         let mine = batches.activeJobs.filter { $0.personPK == model.currentPersonPK }
         if let job = mine.first(where: { $0.phase == .running }) ?? mine.first {
             JobHeadline(job: job)
+        } else if let room = model.room, !model.roomStuck, model.playlist.count < model.roomPicks.count {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("\(room.title): \(model.playlist.count.formatted()) of \(model.roomPicks.count.formatted())")
+            }
         } else if let bake = model.relitBakeProgress {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
@@ -519,6 +526,7 @@ struct PlayerScreen: View {
             if on { buildSplitStreams() } else { splitStreams = [] }
         }
         .onChange(of: model.relitCoverage?.done) { _ in reloadSplit() }
+        .onChange(of: model.room) { if $0 != nil { compareSplit = false } }
         .onDisappear {
             if let m = spaceMonitor { NSEvent.removeMonitor(m); spaceMonitor = nil }
         }
@@ -550,6 +558,18 @@ extension PlayerScreen {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            if let room = model.room, model.playlist.count < 2 {
+                Text(PlayerText.preparing(room, model: model))
+                    .font(.title3)
+                    .foregroundStyle(.white.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                    .padding(30)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Over the last photo shown, which stays put.
+                    .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
         .overlay(alignment: .top) {
             if let toast = model.updateToast {
                 Text(toast)
@@ -695,7 +715,7 @@ extension PlayerScreen {
             selection: $selectedStripFace,
             currentFaceUUID: currentStripFaceUUID,
             model: model,
-            relitCached: model.relitCachedUUIDs,
+            relitCached: model.room == nil ? model.relitCachedUUIDs : [],
             relitGated: model.relitGatedUUIDs,
             onPick: { i in
                 scrubbing = true

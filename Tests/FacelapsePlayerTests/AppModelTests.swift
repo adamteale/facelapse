@@ -480,6 +480,115 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(model.showLabels)
     }
 
+    // MARK: - Same room
+
+    /// Stands in for making photos: `refuse` can't be used, `missing` don't load.
+    private func fakeRooms(refuse: Set<String> = [], missing: Set<String> = []) -> () -> [[String]] {
+        var rounds: [[String]] = []
+        let cache = model.cache
+        model.roomMaker = { pk, frames, _, room, _, _ in
+            var result = CropCache.RoomResult()
+            result.notes = cache.roomNotes(personPK: pk)
+            var round: [String] = []
+            for frame in frames where !cache.hasRoom(frame, room: room) {
+                round.append(frame.faceUUID)
+                if refuse.contains(frame.faceUUID) {
+                    result.notes.problems[frame.faceUUID] = "unclear"
+                } else if missing.contains(frame.faceUUID) {
+                    result.missing.insert(frame.faceUUID)
+                } else {
+                    let url = cache.roomURL(for: frame, room: room)
+                    try? FileManager.default.createDirectory(
+                        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? Data("x".utf8).write(to: url)
+                    result.made += 1
+                }
+            }
+            DispatchQueue.main.sync { rounds.append(round) }
+            return result
+        }
+        return { rounds }
+    }
+
+    /// High up in the photo, so shoulders fit.
+    private func bindForRooms(_ count: Int) throws -> [Frame] {
+        let frames = makeFrames(count).map { f in
+            Frame(facePK: f.facePK, faceUUID: f.faceUUID, assetPK: 0, assetUUID: "", dateUNIX: f.dateUNIX,
+                  centerX: 0.5, centerY: 0.8, size: 0.2, roll: 0, yaw: 0, quality: 0.9, glassesType: 0,
+                  eyesState: 2, gazeType: 1, smileType: 0, orientation: 1,
+                  pixelWidth: 3000, pixelHeight: 3000, gazeAngle: nil)
+        }
+        for frame in frames { try writeCrop(TestCrops.jpeg((0.6, 0.4, 0.3)), frame.faceUUID) }
+        model.bindForTesting(personPK: 1, frames: frames)
+        model.filters.perMonthKeep = 1
+        model.refreshPlaylistFromCache()
+        spin(0.5)
+        return frames
+    }
+
+    func testARoomShowsOnlyItsOwnPhotosAndReplacesTheOnesItCannotUse() throws {
+        defer { CropCache.room = nil }
+        let frames = try bindForRooms(20)
+        let ordinary = model.playlist.map(\.faceUUID)
+        XCTAssertGreaterThan(ordinary.count, 4)
+        let refused = Set([ordinary[1], ordinary[3]])
+        let rounds = fakeRooms(refuse: refused)
+        launches = []
+        model.room = .library
+        XCTAssertEqual(CropCache.room, .library)
+        XCTAssertTrue(model.playlist.isEmpty, "nothing is ready, and nothing else is shown")
+        spin(0.5)
+
+        let shown = model.playlist
+        XCTAssertGreaterThan(shown.count, 1)
+        XCTAssertEqual(shown, model.roomPicks)
+        XCTAssertTrue(refused.isDisjoint(with: shown.map(\.faceUUID)))
+        XCTAssertTrue(shown.allSatisfy { model.cache.hasRoom($0, room: .library) })
+        let tried = rounds().flatMap { $0 }
+        XCTAssertEqual(tried.count, Set(tried).count, "each photo is tried once")
+        XCTAssertEqual(launches, [], "nothing is relit for a room")
+
+        model.room = nil
+        XCTAssertNil(CropCache.room)
+        XCTAssertEqual(model.playlist.map(\.faceUUID), ordinary)
+        XCTAssertEqual(frames.count, 20)
+    }
+
+    func testARoomStopsWhenNoOriginalLoads() throws {
+        defer { CropCache.room = nil }
+        let frames = try bindForRooms(20)
+        let rounds = fakeRooms(missing: Set(frames.map(\.faceUUID)))
+        model.room = .studio
+        spin(0.5)
+        XCTAssertTrue(model.roomStuck)
+        XCTAssertEqual(rounds().count, 1, "it doesn't work through the whole library")
+        model.refreshPlaylistFromCache()
+        spin(0.2)
+        XCTAssertEqual(rounds().count, 1)
+
+        // Choosing it again tries again.
+        _ = fakeRooms()
+        model.room = nil
+        model.room = .studio
+        spin(0.5)
+        XCTAssertFalse(model.roomStuck)
+        XCTAssertGreaterThan(model.playlist.count, 1)
+    }
+
+    func testTheRoomIsRememberedPerPerson() {
+        defer { CropCache.room = nil }
+        model.bindForTesting(personPK: 7, frames: [])
+        model.pacing.setSpeed(2.5)
+        model.room = .studio
+        model.loadSettings(personPK: 8)
+        XCTAssertNil(model.room)
+        XCTAssertNil(CropCache.room)
+        model.loadSettings(personPK: 7)
+        XCTAssertEqual(model.room, .studio)
+        XCTAssertEqual(CropCache.room, .studio)
+        XCTAssertEqual(model.pacing.photosPerSecond, 2.5, accuracy: 0.01)
+    }
+
     func testTempoIsRememberedPerPerson() {
         model.bindForTesting(personPK: 7, frames: [])
         model.pacing.setSpeed(2.5)

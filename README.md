@@ -63,6 +63,17 @@ Click a photo to leave it out or make it the one used for its month.
 
 ![The Photos screen: every photo by year, with the chosen ones outlined](images/photos.jpg)
 
+### Same room
+
+**Same room**, in the sidebar, takes the person out of every photo and sits them in one
+place for the whole video: a living room, a library or a plain studio backdrop. The
+background stays still and the light on them stays the same, so only they change. It
+shows their head and shoulders, needs no extras, and is made on your Mac.
+
+It leaves out photos where they can't be cut out cleanly, such as when someone covers
+part of them, or when the sun is too harsh to even out, and picks others instead. The
+face itself is never redrawn.
+
 ## Optional extras
 
 Two features use open research models that are too big, or licensed too

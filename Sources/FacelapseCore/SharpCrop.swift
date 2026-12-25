@@ -11,7 +11,7 @@ import ImageIO
 /// colour and light of the version being shown.
 extension CropCache {
     /// Covers the largest photo area of the 1080-wide formats (1350).
-    static let sharpSize = 1440
+    public static let sharpSize = 1440
 
     func sharpURL(for frame: Frame) -> URL {
         cropURL(faceUUID: frame.faceUUID, tier: "sharp")
@@ -52,9 +52,13 @@ extension CropCache {
     /// have it. The others export as they are.
     @discardableResult
     public func prepareSharp(
-        frames: [Frame], allowNetwork: Bool,
+        frames all: [Frame], allowNetwork: Bool,
         onProgress: @escaping (Int, Int) -> Void = { _, _ in }
     ) -> Int {
+        // Room versions are made from the originals already.
+        let frames = all.filter { frame in !(Self.room.map { hasRoom(frame, room: $0) } ?? false) }
+        let made = all.count - frames.count
+        guard !frames.isEmpty else { return made }
         let lock = NSLock()
         var next = 0, done = 0, ready = 0
         DispatchQueue.concurrentPerform(iterations: min(4, frames.count)) { _ in
@@ -75,7 +79,7 @@ extension CropCache {
                 onProgress(count, frames.count)
             }
         }
-        return ready
+        return ready + made
     }
 
     /// The photo for an export `width` pixels across: the version the player
@@ -83,6 +87,9 @@ extension CropCache {
     func exportImage(for frame: Frame, width: Int) -> CGImage? {
         let url = playbackURL(for: frame, preferRaw: Self.preferRawTier)
         guard let shown = TimelapseExporter.decodedImage(url) else { return nil }
+        if let room = Self.room, url == roomURL(for: frame, room: room) {
+            return width < shown.width ? SharpCrop.resized(shown, to: width) ?? shown : shown
+        }
         // Straightened versions are another picture; nothing lines up.
         let straightened = ["canonical", "frontal", "even"].contains {
             url.path.hasPrefix(directory.appendingPathComponent($0).path + "/")
@@ -102,6 +109,18 @@ enum SharpCrop {
     /// The aligned crop at `size`, moved to match `raw` exactly. nil when it
     /// doesn't show the same picture.
     static func make(frame: Frame, image: CGImage, matching raw: CGImage, size: Int) throws -> CGImage? {
+        guard let eyes = try eyes(frame: frame, image: image, matching: raw) else { return nil }
+        var canonical = FaceAligner.Canonical()
+        canonical.size = size
+        return try FaceAligner.drawAlignedCrop(
+            image: image, sourceLeft: eyes.left, sourceRight: eyes.right, canonical: canonical)
+    }
+
+    /// Where in `image` the eyes of `raw` are, to a fraction of a pixel. nil
+    /// when the two don't show the same picture.
+    static func eyes(
+        frame: Frame, image: CGImage, matching raw: CGImage
+    ) throws -> (left: CGPoint, right: CGPoint)? {
         let found = try FaceAligner.detectForFrame(frame: frame, image: image)
         var left = found.left, right = found.right
         if let mouth = found.mouth, mouth.y < (left.y + right.y) / 2 {
@@ -129,7 +148,7 @@ enum SharpCrop {
         }
         (left, right) = (source(canonical.leftEye), source(canonical.rightEye))
         guard let check = Grey(try crop(512)), check.likeness(to: target) > 0.97 else { return nil }
-        return try crop(size)
+        return (left, right)
     }
 
     /// A small, softened greyscale copy, to compare two crops by.
@@ -271,16 +290,16 @@ enum SharpCrop {
 
     // MARK: - Pixels
 
-    private struct UnsafeSendable: @unchecked Sendable {
+    struct UnsafeSendable: @unchecked Sendable {
         let value: UnsafeMutableBufferPointer<UInt8>
         init(_ value: UnsafeMutableBufferPointer<UInt8>) { self.value = value }
     }
 
-    private static let toLinear: [Float] = (0..<256).map {
+    static let toLinear: [Float] = (0..<256).map {
         let c = Float($0) / 255
         return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
-    private static let toDisplay: [UInt8] = (0..<16384).map {
+    static let toDisplay: [UInt8] = (0..<16384).map {
         let c = Float($0) / 16383
         let v = c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055
         return UInt8((v * 255).rounded())
@@ -304,12 +323,12 @@ enum SharpCrop {
         return drawn ? bytes : nil
     }
 
-    private static func image(_ bytes: [UInt8], size: Int) -> CGImage? {
+    static func image(_ bytes: [UInt8], size: Int) -> CGImage? {
         var bytes = bytes
         return bytes.withUnsafeMutableBytes { context($0.baseAddress, size)?.makeImage() }
     }
 
-    private static func linear(_ image: CGImage, size: Int) -> [Double]? {
+    static func linear(_ image: CGImage, size: Int) -> [Double]? {
         guard let bytes = pixels(image, size: size) else { return nil }
         var out = [Double](repeating: 0, count: size * size * 3)
         for i in 0..<size * size {

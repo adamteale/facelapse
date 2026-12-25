@@ -22,7 +22,8 @@ let package = Package(
         .target(
             name: "FacelapseTestSupport",
             dependencies: ["FacelapseCore"],
-            path: "Tests/FacelapseTestSupport"
+            path: "Tests/FacelapseTestSupport",
+            exclude: ["MonaLisa.jpg"]
         ),
         .testTarget(
             name: "FacelapseCoreTests",

@@ -14,6 +14,8 @@ public final class FakePhotosLibrary {
         public var date: Double
         /// Where the face is, as fractions of the photo, y up.
         public var centerX = 0.25, centerY = 0.75, size = 0.3
+        /// The photo's, in pixels.
+        public var width = 4000, height = 3000
         public var yaw = 0.0
         public var quality = 0.9
         public var isHidden = false
@@ -89,7 +91,7 @@ public final class FakePhotosLibrary {
         if let hex { try exec("INSERT INTO ZFACECROP VALUES (\(pk), x'\(hex)')") }
         try exec("""
             INSERT INTO ZASSET VALUES (\(pk), '\(face.assetUUID)',
-                \(face.date - 978_307_200), 1, 4000, 3000, \(face.isHidden ? 1 : 0));
+                \(face.date - 978_307_200), 1, \(face.width), \(face.height), \(face.isHidden ? 1 : 0));
             INSERT INTO ZDETECTEDFACE VALUES (\(pk), '\(face.uuid)',
                 \(face.personPK), \(pk), \(hex == nil ? "NULL" : "\(pk)"),
                 \(face.centerX), \(face.centerY), \(face.size), 0.01, \(face.yaw), \(face.quality), 1, 2, 3, 4,

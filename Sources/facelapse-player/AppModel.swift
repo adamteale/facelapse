@@ -31,6 +31,7 @@ struct PersistedPlayerSettings: Codable {
     var evenOn: Bool?
     var relitOn: Bool?
     var relitTarget: String?
+    var room: Room?
     /// Absent in files older than 2026-12-23, which carry the two below.
     var pacing: Pacing?
     var contentFPS: Double?
@@ -163,6 +164,7 @@ final class AppModel: ObservableObject {
     func loadSettings(personPK: Int64) {
         restoringSettings = true
         defer { restoringSettings = false }
+        room = nil   // also stops the last person's
         let url = cache.directory
             .appendingPathComponent("settings-\(personPK).json", isDirectory: false)
         if let data = try? Data(contentsOf: url),
@@ -175,6 +177,7 @@ final class AppModel: ObservableObject {
             evenOn = s.evenOn ?? true
             relitOn = s.relitOn ?? true
             relitTarget = s.relitTarget ?? Lights.standard
+            room = s.room
             pacing = s.pacing
                 ?? Pacing(legacySpeed: s.contentFPS, legacyFadeFrames: s.fadeFrames)
         } else {
@@ -186,6 +189,7 @@ final class AppModel: ObservableObject {
             evenOn = true
             relitOn = true
             relitTarget = Lights.standard
+            room = nil
             pacing = Pacing()
         }
         CropCache.preferCanonicalTier = canonicalView
@@ -220,7 +224,7 @@ final class AppModel: ObservableObject {
             filters: filters, showLabels: showLabels,
             colorBalanceOn: colorBalanceOn, poseNormalizeOn: poseNormalizeOn,
             canonicalView: canonicalView, evenOn: evenOn, relitOn: relitOn,
-            relitTarget: relitTarget, pacing: pacing)
+            relitTarget: relitTarget, room: room, pacing: pacing)
         if let data = try? JSONEncoder().encode(s) {
             try? data.write(
                 to: cache.directory.appendingPathComponent(
@@ -338,7 +342,11 @@ final class AppModel: ObservableObject {
                 dated, values: SmoothPathConfig.defaultSunglassesValues)
             : dated
         return allowed.filter {
-            cache.hasAnyTier($0) && !excludedFaces.contains($0.faceUUID)
+            if room != nil {
+                guard cache.has($0), roomNotes.allows($0), !roomMissing.contains($0.faceUUID)
+                else { return false }
+            }
+            return cache.hasAnyTier($0) && !excludedFaces.contains($0.faceUUID)
         }
     }
 
@@ -353,9 +361,89 @@ final class AppModel: ObservableObject {
             for: FrameCurator.hardFiltered(candidates, config: filters.curationConfig))
         var pathConfig = filters.smoothPathConfig
         for uuid in pinnedFaces { pathConfig.perFrameBonus[uuid] = Self.pinBonus }
-        return SmoothPath.timeline(
+        let picks = SmoothPath.timeline(
             from: candidates, curation: filters.curationConfig,
             looks: looks, eyeStats: eyeStats, config: pathConfig).frames
+        guard let room else { return picks }
+        roomPicks = picks
+        makeRoomPicks()
+        // Only finished ones: a photo in its own place would break the scene.
+        return picks.filter { cache.hasRoom($0, room: room) }
+    }
+
+    // MARK: - Same room
+
+    /// The room everyone is shown in; nil shows photos where they were taken.
+    /// It replaces the other looks, which stay as they were for when it's off.
+    @Published var room: Room? {
+        didSet {
+            guard room != oldValue else { return }
+            CropCache.room = room
+            roomWork?.stopped = true
+            roomWork = nil
+            roomMissing = []
+            roomStuck = false
+            roomPicks = []
+            guard !restoringSettings else { return }
+            applyTierPreference()
+            saveSettings()
+            requestPositionReset()
+            refreshPlaylistFromCache()
+        }
+    }
+    /// What the timeline will hold once every photo is in the room.
+    @Published private(set) var roomPicks: [Frame] = []
+    /// None of the originals could be loaded, so it isn't trying any more.
+    @Published private(set) var roomStuck = false
+    private var roomNotes = CropCache.RoomNotes()
+    /// Originals that couldn't be loaded; tried again next time.
+    private var roomMissing: Set<String> = []
+    private final class RoomWork { var stopped = false, refreshed = Date() }
+    private var roomWork: RoomWork?
+
+    /// What makes them; tests put their own here.
+    lazy var roomMaker: (
+        _ personPK: Int64, _ frames: [Frame], _ everyone: [Frame], _ room: Room,
+        _ onProgress: @escaping (Int, Int) -> Void, _ shouldStop: @escaping () -> Bool
+    ) -> CropCache.RoomResult = { [cache] in
+        cache.makeRooms(personPK: $0, frames: $1, everyone: $2, room: $3,
+                        allowNetwork: true, onProgress: $4, shouldStop: $5)
+    }
+
+    /// Puts the picked photos in the room, a round at a time: photos that
+    /// turn out not to work are replaced by the next best, which need making
+    /// too. Ends because each round makes a photo or rules it out for good.
+    private func makeRoomPicks() {
+        guard let room, roomWork == nil, !roomStuck, phase == .personWorkspace else { return }
+        let person = lastPersonPK
+        guard currentJob?.isActive != true || cache.hasRoomLight(personPK: person),
+              roomPicks.contains(where: { !cache.hasRoom($0, room: room) }) else { return }
+        let work = RoomWork(), picks = roomPicks, everyone = rawFrames.filter { cache.has($0) }
+        let make = roomMaker
+        roomWork = work
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result = make(person, picks, everyone, room, { _, _ in
+                DispatchQueue.main.async {
+                    guard !work.stopped, Date().timeIntervalSince(work.refreshed) > 1.5 else { return }
+                    work.refreshed = Date()
+                    self?.refreshPlaylistFromCache()
+                }
+            }, { work.stopped })
+            await MainActor.run {
+                guard let self, !work.stopped else { return }
+                self.roomWork = nil
+                self.roomNotes = result.notes
+                if result.made == 0, result.missing.count > 2,
+                   result.missing.count == picks.filter({
+                       result.notes.allows($0) && !self.cache.hasRoom($0, room: room)
+                   }).count {
+                    self.roomStuck = true
+                } else {
+                    self.roomMissing.formUnion(result.missing)
+                }
+                self.refreshPlaylistFromCache()
+            }
+        }
     }
 
     /// Background eye-stats (gaze offset + openness) computation for frames
@@ -1149,6 +1237,7 @@ final class AppModel: ObservableObject {
         loadExclusions(personPK: person.id)
         loadBirthdays(personPK: person.id)
         loadSettings(personPK: person.id)
+        roomNotes = cache.roomNotes(personPK: person.id)
         rendererRefreshHook?()  // tier prefs/template may have changed
         selectedPersonLabel = person.fullName
         status = "Curating…"
@@ -1279,6 +1368,8 @@ final class AppModel: ObservableObject {
         guard phase == .personWorkspace, lastPersonPK != 0, !rawFrames.isEmpty else {
             return   // boot/restore-time pumps run against empty state — skip silently
         }
+        // The room uses the photos as taken.
+        if room != nil { return }
         if frontalRunning {
             SelectDebug.log("pump: frontal running")
             return
@@ -1350,6 +1441,7 @@ final class AppModel: ObservableObject {
                 pumpAutoChain()
             case .failed:
                 status = job.progressText
+                if room != nil { refreshPlaylistFromCache() }   // it waited for this job
                 if job.emptyResult, job.photosAccess == .working {
                     // Old flow: unsourceable person returns to the picker.
                     phase = .pickPerson
@@ -1499,6 +1591,8 @@ final class AppModel: ObservableObject {
     /// Back to the picker. Jobs KEEP RUNNING — that's the point of the
     /// batches panel; their capsules/badges stay visible from the picker.
     func backToPicker() {
+        roomWork?.stopped = true
+        roomWork = nil
         playlist = []
         rawFrames = []
         looks = [:]

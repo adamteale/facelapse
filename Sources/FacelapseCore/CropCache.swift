@@ -282,6 +282,7 @@ public final class CropCache: @unchecked Sendable {
             }
             // pin misses / gated -> serve chain
         }
+        if let room = Self.room, hasRoom(frame, room: room) { return roomURL(for: frame, room: room) }
         // Canonical template bake wins when present and wanted: identical
         // landmark geometry every frame (the morph becomes a pure texture
         // dissolve inside a stable mesh). Standalone view: canonical

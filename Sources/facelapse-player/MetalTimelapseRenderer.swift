@@ -421,7 +421,9 @@ final class TimelapseRenderer: NSObject, MTKViewDelegate {
     }
 
     private func evictIfNeeded() {
-        while textures.count > maxTextures, let oldest = touchOrder.first {
+        // A photo in a room is twice the size of a relit one.
+        let most = textures.values.contains { $0.width > 1024 } ? maxTextures / 2 : maxTextures
+        while textures.count > most, let oldest = touchOrder.first {
             textures.removeValue(forKey: oldest)
             touchOrder.removeFirst()
         }

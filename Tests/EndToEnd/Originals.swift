@@ -52,10 +52,31 @@ struct Original: Decodable {
     }
 }
 
+extension Picture {
+    /// The biggest difference between the two in a box (fractions, y down),
+    /// as means over it: 0 to 255.
+    func difference(from other: Picture, in box: CGRect) -> Double {
+        let mine = mean(box), its = other.mean(box)
+        return zip(mine, its).map { abs($0 - $1) }.max()!
+    }
+
+    private func mean(_ box: CGRect) -> [Double] {
+        let side = Double(Self.side)
+        var sum = [0.0, 0, 0], count = 0.0
+        for y in Int(box.minY * side)..<Int(box.maxY * side) {
+            for x in Int(box.minX * side)..<Int(box.maxX * side) {
+                for c in 0..<3 { sum[c] += Double(pixels[(y * Self.side + x) * 4 + c]) }
+                count += 1
+            }
+        }
+        return sum.map { $0 / count }
+    }
+}
+
 /// A small copy of a picture, for comparing.
 struct Picture {
     static let side = 160
-    private var pixels: [UInt8]
+    fileprivate var pixels: [UInt8]
 
     init(_ draw: (CGContext) -> Void) {
         let side = Self.side

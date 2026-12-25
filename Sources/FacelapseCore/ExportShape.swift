@@ -29,7 +29,12 @@ public enum ExportShape: String, CaseIterable, Sendable {
 
     /// Where the square photo goes: centred, wider than the video for the
     /// tall shapes.
-    func photoRect(in canvas: CGRect) -> CGRect {
+    /// In a room it stands at the bottom, larger: the room goes on above it.
+    func photoRect(in canvas: CGRect, room: Bool = false) -> CGRect {
+        if room, self == .story {
+            let side = (canvas.width * 1.45).rounded()
+            return CGRect(x: canvas.midX - side / 2, y: canvas.minY, width: side, height: side)
+        }
         let side = self == .square ? canvas.width : min(canvas.height, canvas.width * 1.25)
         return CGRect(x: canvas.midX - side / 2, y: canvas.midY - side / 2,
                       width: side, height: side)

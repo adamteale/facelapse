@@ -234,7 +234,10 @@ public enum TimelapseExporter {
         writer.startSession(atSourceTime: .zero)
 
         let fullRect = CGRect(x: 0, y: 0, width: width, height: height)
-        let photoRect = options.shape.photoRect(in: fullRect)
+        let room = frames.allSatisfy({ frame in
+            CropCache.room.map { cache.hasRoom(frame, room: $0) } ?? false
+        }) ? CropCache.room : nil
+        let photoRect = options.shape.photoRect(in: fullRect, room: room != nil)
         // The photos at the size they are drawn (drift zooms in by up to a
         // tenth). A mix uses up to three neighbours; the rest are let go.
         let photoWidth = Int((photoRect.width * (options.drift ? 1.1 : 1)).rounded(.up))
@@ -270,7 +273,8 @@ public enum TimelapseExporter {
         let displayCount = Int((Double(frames.count - 1)
             * Double(options.displayFPS) / options.contentFPS).rounded(.down))
         let colorspace = CGColorSpace(name: CGColorSpace.sRGB)!
-        let backdrop = ExportBackdrop(canvas: fullRect, photo: photoRect)
+        let backdrop = room == nil ? ExportBackdrop(canvas: fullRect, photo: photoRect) : nil
+        let wall = photoRect.maxY < fullRect.maxY ? room?.picture(width: Int(photoRect.width)) : nil
 
         for displayFrame in 0...displayCount {
             while !input.isReadyForMoreMediaData { usleep(5_000) }
@@ -308,6 +312,11 @@ public enum TimelapseExporter {
             context.interpolationQuality = .high
             context.setFillColor(CGColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1))
             context.fill(fullRect)
+            if let wall {
+                context.draw(wall, in: CGRect(
+                    x: photoRect.minX, y: photoRect.minY,
+                    width: photoRect.width, height: photoRect.width * Room.aspect))
+            }
             // The photos are added up from nothing: a grey base would lighten them.
             context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
             context.fill(photoRect)

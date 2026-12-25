@@ -77,7 +77,7 @@ public struct ServingSwitches {
         relit: CropCache.preferRelitTier, frontal: CropCache.preferFrontalTier,
         canonical: CropCache.preferCanonicalTier, target: CropCache.relitTarget,
         gate: CropCache.strangenessGateOn, scores: CropCache.strangenessScores,
-        threshold: CropCache.strangenessThreshold)
+        threshold: CropCache.strangenessThreshold, room: CropCache.room)
 
     public init() {
         CropCache.preferRawTier = true
@@ -89,6 +89,7 @@ public struct ServingSwitches {
         CropCache.strangenessGateOn = true
         CropCache.strangenessScores = [:]
         CropCache.strangenessThreshold = .infinity
+        CropCache.room = nil
     }
 
     public func restore() {
@@ -101,5 +102,6 @@ public struct ServingSwitches {
         CropCache.strangenessGateOn = saved.gate
         CropCache.strangenessScores = saved.scores
         CropCache.strangenessThreshold = saved.threshold
+        CropCache.room = saved.room
     }
 }

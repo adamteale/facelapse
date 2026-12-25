@@ -156,13 +156,106 @@ final class EndToEndTests: XCTestCase {
         }
     }
 
+    /// The same place and light for every photo, in the player and exports.
+    func testSameRoom() throws {
+        app.kill()
+        try? FileManager.default.removeItem(at: home)
+        let photos = home.appendingPathComponent("photos")
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        let library = try FakePhotosLibrary(at: home.appendingPathComponent(
+            "Pictures/Photos Library.photoslibrary/database/Photos.sqlite"))
+        try library.addPerson(1, name: "Lisa", displayName: "Lisa", faceCount: 8)
+        for i in 0..<8 {
+            let uuid = "\(i)A5A0000-DEAD-4000-8000-00000000000\(i)", shift = i * 23 % 60
+            try Sitter.jpeg(shift: shift, light: 0.5 + Double(i % 4) * 0.2)
+                .write(to: photos.appendingPathComponent(uuid + ".jpg"))
+            let place = Sitter.face(shift: shift)
+            var face = FakePhotosLibrary.Face(uuid, person: 1, date: 1.4e9 + Double(i) * 6e6)
+            face.assetUUID = uuid
+            (face.centerX, face.centerY, face.size) = place
+            // The library says they're bigger: it leaves small photos out.
+            (face.width, face.height) = (Sitter.width * 4, Sitter.height * 4)
+            try library.add(face)
+        }
+        library.close()
+        try launch(photos: photos)
+        try open("Lisa", photos: 8)
+        let days = try timelineDays()
+        XCTAssertGreaterThan(days.count, 3)
+        func pictures() throws -> [Picture] {
+            try [days[0], days[1], days[2]].map { day in
+                try press(day)
+                usleep(600_000)
+                let file = home.appendingPathComponent("player.png")
+                try app.playerPicture(to: file)
+                return Picture(try Picture.load(file))
+            }
+        }
+        let walls = [CGRect(x: 0.02, y: 0.05, width: 0.14, height: 0.2),
+                     CGRect(x: 0.84, y: 0.05, width: 0.14, height: 0.2)]
+        let face = CGRect(x: 0.44, y: 0.47, width: 0.12, height: 0.06)
+        let before = try pictures()
+
+        try app.choose("Library", from: "Room")
+        let ready = { (c: PackagedApp.Control) in c.name.hasPrefix("\(days.count) photos. ") }
+        try app.wait(for: "the room", ready)
+        XCTAssertEqual(try timelineDays(), days, "every one of these photos works")
+        let after = try pictures()
+        for wall in walls {
+            XCTAssertGreaterThan(after[0].difference(from: before[0], in: wall), 15, "still the old place")
+            for picture in after {
+                XCTAssertLessThan(picture.difference(from: after[0], in: wall), 4, "the wall changes")
+            }
+        }
+        for picture in after {
+            XCTAssertLessThan(picture.difference(from: after[0], in: face), 15, "the light changes")
+        }
+
+        let square = try export("Square, 1080 × 1080", "facelapse-Lisa.mov")
+        let story = try export("Story or reel, 1080 × 1920", "facelapse-Lisa-story.mov")
+        XCTAssertEqual(story.size, CGSize(width: 1080, height: 1920))
+        for i in 0..<days.count {
+            for time in [Double(i), Double(i) + 0.5] where Int(time.rounded(.up)) < days.count {
+                let picture = try square.picture(at: time / 4)
+                for wall in walls {
+                    XCTAssertLessThan(picture.difference(from: after[0], in: wall), 5, "at \(time)")
+                }
+            }
+        }
+
+        // It's still on next time, and goes away when asked.
+        XCTAssertEqual(try app.quit(), 0)
+        try launch(photos: photos)
+        try open("Lisa", photos: 8)
+        try app.wait(for: "the room", ready)
+        try app.choose("Off", from: "Room")
+        try app.wait(for: "ordinary settings") { $0.name == "Straighten faces" }
+        XCTAssertEqual(try timelineDays(), days)   // pauses it, too
+        for (picture, old) in zip(try pictures(), before) {
+            XCTAssertLessThan(picture.difference(from: old, in: walls[0]), 3)
+        }
+    }
+
+    /// The drawn people have no shoulders in the picture.
+    func testARoomNobodyFitsInCanBeLeft() throws {
+        try open("Maya", photos: 24)
+        try app.choose("Library", from: "Room")
+        let sorry = { (c: PackagedApp.Control) in c.name.hasPrefix("Not enough photos show Maya clearly") }
+        try app.wait(for: "explanation", sorry)
+        try app.press("People")
+        try open("Maya", photos: 24)
+        try app.wait(for: "explanation", sorry)
+        try app.choose("Off", from: "Room")
+        XCTAssertGreaterThanOrEqual(try timelineDays().count, 12)
+    }
+
     // MARK: - Steps
 
-    private func launch() throws {
+    private func launch(photos: URL = Original.folder) throws {
         let path = ProcessInfo.processInfo.environment["FACELAPSE_APP"]!
         app = try PackagedApp(
             executable: URL(fileURLWithPath: path).appendingPathComponent("Contents/MacOS/Facelapse"),
-            home: home, photos: Original.folder)
+            home: home, photos: photos)
     }
 
     private func makeLibrary() throws {
@@ -232,13 +325,18 @@ final class EndToEndTests: XCTestCase {
         try XCTUnwrap(Double(try value(of: "Position")))
     }
 
-    private func jump(to day: String) throws {
+    /// Presses that day in the strip, walking along to it if need be.
+    private func press(_ day: String) throws {
         while try !daysOnScreen().contains(day) {
             let shown = try daysOnScreen()
             try app.press(try XCTUnwrap(day < shown[0] ? shown.first : shown.last))
             usleep(300_000)
         }
         try app.press(day)
+    }
+
+    private func jump(to day: String) throws {
+        try press(day)
         let month = try original(day).month
         try app.wait(for: month, seconds: 10) { $0.name == month }
     }
