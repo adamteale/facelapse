@@ -15,4 +15,5 @@ codesign --verify --strict "$APP"
 # this copy with a plain signature. The program itself is the same.
 codesign --force --sign - "$APP"
 
-FACELAPSE_APP="$APP" swift test --filter FacelapseEndToEndTests
+# The player stands still while the display sleeps.
+FACELAPSE_APP="$APP" caffeinate -d swift test --filter FacelapseEndToEndTests

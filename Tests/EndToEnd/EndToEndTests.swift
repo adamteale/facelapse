@@ -327,8 +327,12 @@ final class EndToEndTests: XCTestCase {
 
     /// Presses that day in the strip, walking along to it if need be.
     private func press(_ day: String) throws {
+        let deadline = Date().addingTimeInterval(30)
         while try !daysOnScreen().contains(day) {
             let shown = try daysOnScreen()
+            guard Date() < deadline, !shown.isEmpty else {
+                throw PackagedApp.Problem(description: "can't reach \(day) in the strip, only \(shown)")
+            }
             try app.press(try XCTUnwrap(day < shown[0] ? shown.first : shown.last))
             usleep(300_000)
         }

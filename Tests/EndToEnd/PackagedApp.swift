@@ -124,6 +124,11 @@ final class PackagedApp {
                 if let problem = answer.problem { throw Problem(description: problem) }
                 return answer
             }
+            guard hasMore(within: 60) else {
+                let doing = whatItIsDoing()
+                Darwin.kill(process.processIdentifier, SIGKILL)
+                throw Problem(description: "no answer to \(request) after 60 s. The app was here:\n\(doing)")
+            }
             let more = answers.fileHandleForReading.availableData
             guard !more.isEmpty else {
                 process.waitUntilExit()
@@ -131,5 +136,31 @@ final class PackagedApp {
             }
             unread.append(more)
         }
+    }
+
+    /// Whether the app says something, or ends, in that time.
+    private func hasMore(within seconds: Double) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while true {
+            var output = pollfd(
+                fd: answers.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+            let left = deadline.timeIntervalSinceNow
+            let found = poll(&output, 1, Int32(max(0, left) * 1000))
+            if found > 0 { return true }
+            if left <= 0 { return false }
+        }
+    }
+
+    /// Where the app's main thread is stuck, for when it stops answering.
+    private func whatItIsDoing() -> String {
+        let sample = Process(), output = Pipe()
+        sample.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        sample.arguments = ["\(process.processIdentifier)", "1", "-mayDie"]
+        sample.standardOutput = output
+        sample.standardError = FileHandle.nullDevice
+        guard (try? sample.run()) != nil else { return "unknown" }
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        guard let graph = text.range(of: "Call graph:") else { return "unknown" }
+        return text[graph.upperBound...].split(separator: "\n").prefix(150).joined(separator: "\n")
     }
 }

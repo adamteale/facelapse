@@ -138,20 +138,24 @@ static NSMenuItem *itemNamed(NSString *title, NSMenu *menu) {
 
 /// Opens a menu button and picks an item. SwiftUI fills the menu only as it
 /// opens, and an open menu holds the app, so the choice is made from within.
+/// Closing it too early does nothing, so that's repeated until it's gone.
 static NSString *choose(NSString *item, NSString *button) {
     id element = find(button, nil);
     if (![element isKindOfClass:NSPopUpButtonCell.class]) return [@"no menu button: " stringByAppendingString:button];
     __block NSMenuItem *chosen = nil;
+    __block NSMenu *menu = nil;
+    __block int looks = 0;
     id watcher = [NSNotificationCenter.defaultCenter
         addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil
-        usingBlock:^(NSNotification *note) {
-            NSMenu *menu = note.object;
-            CFRunLoopPerformBlock(CFRunLoopGetMain(), (__bridge CFStringRef)NSEventTrackingRunLoopMode, ^{
-                chosen = itemNamed(item, menu);
-                [menu cancelTrackingWithoutAnimation];
-            });
-        }];
+        usingBlock:^(NSNotification *note) { menu = menu ?: note.object; }];
+    NSTimer *chooser = [NSTimer timerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *timer) {
+        if (!menu) return;
+        chosen = chosen ?: itemNamed(item, menu);
+        if (chosen || ++looks > 40) [menu cancelTrackingWithoutAnimation];
+    }];
+    [NSRunLoop.mainRunLoop addTimer:chooser forMode:NSEventTrackingRunLoopMode];
     [(NSPopUpButton *)[element controlView] performClick:nil];
+    [chooser invalidate];
     [NSNotificationCenter.defaultCenter removeObserver:watcher];
     if (!chosen) return [NSString stringWithFormat:@"%@ has no %@", button, item];
     if (!chosen.enabled) return [@"greyed out: " stringByAppendingString:item];
