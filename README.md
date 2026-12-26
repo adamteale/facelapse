@@ -164,6 +164,12 @@ with their own terms, and none of them is included here:
 
 Please only make videos of people who would be happy with it.
 
+## Feedback & suggestions
+
+I'd love to hear what you make with Facelapse, what works and what doesn't. Email
+[facelapse@icloud.com](mailto:facelapse@icloud.com), or [open a GitHub issue](https://github.com/adamteale/facelapse/issues).
+Please don't include private photos or unredacted logs.
+
 ## Buy me a beer 🍺
 
 If Facelapse made you smile and you'd like to support the project, sats are always appreciated. Completely optional — the app is free and open source.
